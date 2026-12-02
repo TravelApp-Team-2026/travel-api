@@ -17,12 +17,14 @@ import org.springframework.context.annotation.Import;
  * ({@code @MockitoBean}, {@code @TestPropertySource}, extra {@code @Import}) to a single test class:
  * that creates a second context and a second container. Tests share the database, so each class
  * removes its own data in {@code @AfterEach}.
+ * <p>
+ * Car routes come from {@link StubCarRouteProvider} instead of OSRM (see {@link StubRoutingConfiguration}).
  */
 @Target(ElementType.TYPE)
 @Retention(RetentionPolicy.RUNTIME)
 @Documented
 @SpringBootTest
 @AutoConfigureMockMvc
-@Import(PostgresTestcontainersConfiguration.class)
+@Import({ PostgresTestcontainersConfiguration.class, StubRoutingConfiguration.class })
 public @interface IntegrationTest {
 }

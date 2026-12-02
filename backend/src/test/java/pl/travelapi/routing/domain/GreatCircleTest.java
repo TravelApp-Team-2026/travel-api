@@ -6,6 +6,8 @@ import static org.assertj.core.api.Assertions.within;
 
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 class GreatCircleTest {
 
@@ -22,6 +24,27 @@ class GreatCircleTest {
 		assertThat(GreatCircle.distanceKm(WARSAW, KRAKOW)).isCloseTo(252, within(1.0));
 		assertThat(GreatCircle.distanceKm(LONDON, PARIS)).isCloseTo(344, within(1.0));
 		assertThat(GreatCircle.distanceKm(WARSAW, NEW_YORK)).isCloseTo(6856, within(5.0));
+	}
+
+	/*
+	 * Reference values: great-circle distance on a sphere with the mean Earth radius (IUGG, 6371.0088 km),
+	 * computed independently with the spherical Vincenty formula (atan2 form, not Haversine) and rounded
+	 * to whole kilometres. The model is the same, so the only differences are the formula and rounding.
+	 */
+	@ParameterizedTest(name = "{0} - {1}: {6} km")
+	@CsvSource({
+			"Warszawa, Kraków,     52.2297,  21.0122,  50.0647,  19.9450,  252",
+			"Warszawa, Paryż,      52.2297,  21.0122,  48.8566,   2.3522, 1367",
+			"Londyn,   Nowy Jork,  51.5074,  -0.1278,  40.7128, -74.0060, 5570",
+			"Sydney,   Tokio,     -33.8688, 151.2093,  35.6762, 139.6503, 7826"
+	})
+	void shouldMatchReferenceDistances(String fromName, String toName, double fromLatitude, double fromLongitude,
+			double toLatitude, double toLongitude, double referenceKm) {
+		GeoPoint from = new GeoPoint(fromLatitude, fromLongitude);
+		GeoPoint to = new GeoPoint(toLatitude, toLongitude);
+
+		assertThat(GreatCircle.distanceKm(from, to)).isCloseTo(referenceKm, within(1.0));
+		assertThat(GreatCircle.distanceKm(to, from)).isCloseTo(referenceKm, within(1.0));
 	}
 
 	@Test
