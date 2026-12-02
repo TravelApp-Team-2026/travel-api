@@ -117,6 +117,33 @@ Invalid data returns `400` with `fieldErrors` (e.g. `"displayName": "Nazwa wyśw
 - Optional `?year=YYYY` (1900-2100) counts only trips that **start** in that year. Without it, the whole history is used.
 - No trips (or none in the year) returns `[]`. An invalid year returns `400` with `"fieldErrors": {"year": "Rok musi być liczbą od 1900 do 2100."}`.
 
+### Statistics
+
+`GET /api/v1/statistics` (token required) returns aggregated statistics of the logged-in user's trips:
+
+```json
+{
+  "totalTrips": 5,
+  "totalDistanceKm": 11628.00,
+  "distanceByTransportMode": { "CAR": 1030.00, "PLANE": 9043.00, "TRAIN": 1510.00, "OTHER": 45.00 },
+  "visitedCountriesCount": 3,
+  "visitedCountries": [
+    { "code": "PL", "name": "Polska", "tripCount": 3 },
+    { "code": "CZ", "name": "Czechy", "tripCount": 2 },
+    { "code": "AT", "name": "Austria", "tripCount": 1 }
+  ],
+  "visitedPlacesCount": 12,
+  "availableYears": [2026, 2025, 2024]
+}
+```
+
+- Optional `?year=YYYY` (1900-2100) counts only trips that **start** in that year; the whole trip (all its legs and stops) belongs to that year. Without it, the whole history is used. An invalid year returns `400` with `fieldErrors.year`, as above.
+- `totalDistanceKm` is the sum of the trips' `totalDistanceKm`. `distanceByTransportMode` always has all four keys (`0` for a mode that was not used), and its values add up to `totalDistanceKm`. Percentages for the chart are calculated by the app.
+- `visitedCountries` is the same list, in the same order, as `GET /api/v1/countries/visited` with the same `year`; `visitedCountriesCount` is its length.
+- A **visited place** is a unique stop: the same place name and the same country. Letter case and spaces around the name are ignored, so `Kraków` and `kraków` in `PL` are one place. A place visited in several trips counts once.
+- `availableYears` lists the years in which the user's trips start, newest first. It always covers the whole history (it does not depend on `year`), so the app can build the year filter (`Wszystko`, `2026`, `2025`, ...) from it.
+- No trips (or none in the year): `0` everywhere and empty lists (`availableYears` is empty only when the user has no trips at all).
+
 ### API error format
 
 Every error is an RFC 9457 `ProblemDetail` (`application/problem+json`). `title` and `detail` are user-facing (Polish) and can be shown in the app as they are. Validation errors also carry `fieldErrors` (field name -> message). Messages come straight from the validation annotations, so **request DTOs must define Polish `message`s** (e.g. `@Email(message = "Podaj poprawny adres e-mail.")`). An error of the whole object (class-level constraint) has no field; its message is returned as `detail`. Standard Spring errors (unknown path, wrong HTTP method, unsupported media type) are returned in the same format with Polish texts.
