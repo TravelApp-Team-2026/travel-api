@@ -93,7 +93,7 @@ class TripCrudIntegrationTest {
 
 		String details = mockMvc.perform(get(TRIPS_URL + "/" + id).header(HttpHeaders.AUTHORIZATION, bearer))
 			.andExpect(status().isOk())
-			// OSRM is unreachable in tests, so the car leg is a straight line.
+			// The routing stub has no road route for this leg, so the car leg is a straight line.
 			.andExpect(jsonPath("$.segments[0].geometry.length()").value(2))
 			.andExpect(jsonPath("$.segments[0].geometry[0].latitude").value(50.06))
 			.andExpect(jsonPath("$.segments[0].geometry[0].longitude").value(19.94))

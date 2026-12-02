@@ -6,7 +6,7 @@ app:
     expiration: 1h
   routing:
     osrm:
-      # Tests must never call the real OSRM server. Nothing listens here, so every car leg
-      # saved by an integration test falls back to a straight line at once.
+      # Tests must never call the real OSRM server. Integration tests use StubCarRouteProvider
+      # instead; nothing listens here, so even the unused real client could not reach a server.
       base-url: http://localhost:1
       min-request-interval: 0ms
