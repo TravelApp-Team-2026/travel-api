@@ -24,6 +24,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 import pl.travelapi.shared.config.OpenApiConfig;
 import pl.travelapi.shared.security.JwtTokenService;
+import pl.travelapi.trip.application.TripMapService;
 import pl.travelapi.trip.application.TripService;
 
 @Tag(name = "Podróże", description = "Podróże zalogowanego użytkownika")
@@ -41,9 +42,11 @@ public class TripController {
 			+ "np. `title`, `endDate`, `segments` albo `waypoints[0].placeName`)";
 
 	private final TripService tripService;
+	private final TripMapService tripMapService;
 
-	public TripController(TripService tripService) {
+	public TripController(TripService tripService, TripMapService tripMapService) {
 		this.tripService = tripService;
+		this.tripMapService = tripMapService;
 	}
 
 	@Operation(
@@ -80,6 +83,20 @@ public class TripController {
 	@GetMapping
 	public List<TripSummaryResponse> list(@AuthenticationPrincipal Jwt jwt) {
 		return tripService.list(JwtTokenService.userId(jwt));
+	}
+
+	@Operation(
+			summary = "Mapa wszystkich podróży",
+			description = "Wszystkie własne podróże w jednej odpowiedzi, od najnowszej (po dacie rozpoczęcia malejąco). "
+					+ "Każda podróż ma przystanki (`waypoints`) i odcinki (`segments`) w kolejności podróży; "
+					+ "odcinek ma `transportMode`, `distanceKm` i linię `geometry` (lista punktów z polami "
+					+ "`latitude` i `longitude`), gotową do narysowania. Odpowiedź nie zawiera opisu podróży "
+					+ "ani sumy dystansu: po nie służy `GET /api/v1/trips/{id}`. Ścieżka `/map` jest stała, "
+					+ "więc nie jest traktowana jako identyfikator podróży.")
+	@ApiResponse(responseCode = "200", description = "Lista podróży z trasami (pusta, gdy brak podróży)")
+	@GetMapping("/map")
+	public List<TripMapResponse> map(@AuthenticationPrincipal Jwt jwt) {
+		return tripMapService.findAll(JwtTokenService.userId(jwt));
 	}
 
 	@Operation(
