@@ -16,8 +16,10 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import pl.travelapi.community.application.CommunityService;
 import pl.travelapi.shared.config.OpenApiConfig;
+import pl.travelapi.trip.api.TripResponse;
+import pl.travelapi.trip.api.TripSummaryResponse;
 
-@Tag(name = "Społeczność", description = "Publiczne profile podróżników")
+@Tag(name = "Społeczność", description = "Publiczne profile i podróże podróżników")
 @SecurityRequirement(name = OpenApiConfig.BEARER_AUTH)
 @ApiResponse(
 		responseCode = "401",
@@ -60,5 +62,43 @@ public class CommunityController {
 	@GetMapping("/{userId}")
 	public PublicProfileResponse profile(@PathVariable long userId) {
 		return PublicProfileResponse.from(communityService.publicProfile(userId));
+	}
+
+	@Operation(
+			summary = "Podróże publicznego podróżnika",
+			description = "Tylko do odczytu. Format i kolejność jak w `GET /api/v1/trips` (od najnowszej). Publiczność "
+					+ "profilu jest sprawdzana przy każdym żądaniu, więc po przejściu profilu na prywatny podróże "
+					+ "od razu przestają być widoczne. Profil prywatny i nieistniejące konto dają ten sam błąd 404.")
+	@ApiResponse(responseCode = "200", description = "Lista podróży (pusta, gdy brak)")
+	@ApiResponse(
+			responseCode = "404",
+			description = "„Nie znaleziono użytkownika.”: profil prywatny albo konto nie istnieje",
+			content = @Content(mediaType = "application/problem+json",
+					schema = @Schema(implementation = ProblemDetail.class)))
+	@GetMapping("/{userId}/trips")
+	public List<TripSummaryResponse> trips(
+			@Parameter(description = "ID podróżnika z listy podróżników", example = "1") @PathVariable long userId) {
+		return communityService.publicTrips(userId);
+	}
+
+	@Operation(
+			summary = "Szczegóły podróży publicznego podróżnika",
+			description = "Tylko do odczytu. Format jak w `GET /api/v1/trips/{id}`: przystanki i odcinki w kolejności "
+					+ "podróży, każdy odcinek z `distanceKm` i linią `geometry`. Publiczność profilu jest sprawdzana "
+					+ "przy każdym żądaniu, więc po przejściu profilu na prywatny podróż od razu przestaje być "
+					+ "widoczna.")
+	@ApiResponse(responseCode = "200", description = "Podróż")
+	@ApiResponse(
+			responseCode = "404",
+			description = "„Nie znaleziono użytkownika.”: profil prywatny albo konto nie istnieje. "
+					+ "„Nie znaleziono podróży.”: podróż nie istnieje albo należy do innego użytkownika.",
+			content = @Content(mediaType = "application/problem+json",
+					schema = @Schema(implementation = ProblemDetail.class)))
+	@GetMapping("/{userId}/trips/{tripId}")
+	public TripResponse trip(
+			@Parameter(description = "ID podróżnika z listy podróżników", example = "1") @PathVariable long userId,
+			@Parameter(description = "ID podróży z listy podróży tego podróżnika", example = "12")
+			@PathVariable long tripId) {
+		return communityService.publicTrip(userId, tripId);
 	}
 }

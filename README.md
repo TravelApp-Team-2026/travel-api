@@ -144,6 +144,40 @@ Invalid data returns `400` with `fieldErrors` (e.g. `"displayName": "Nazwa wyśw
 - `availableYears` lists the years in which the user's trips start, newest first. It always covers the whole history (it does not depend on `year`), so the app can build the year filter (`Wszystko`, `2026`, `2025`, ...) from it.
 - No trips (or none in the year): `0` everywhere and empty lists (`availableYears` is empty only when the user has no trips at all).
 
+### Community
+
+Read-only access to other travelers (token required). Only users who set `"isPublic": true` in `PATCH /api/v1/users/me` are visible. No community response contains an e-mail address, a password hash or the owner's id inside a trip.
+
+`GET /api/v1/community/travelers` lists public travelers, sorted by display name:
+
+```json
+[
+  { "id": 1, "displayName": "Anna", "tripCount": 5 },
+  { "id": 4, "displayName": "Bartek", "tripCount": 0 }
+]
+```
+
+- Optional `?q=` filters by a fragment of the display name, ignoring case and surrounding spaces; `%` and `_` are plain text. A blank or omitted `q` returns all public travelers; no match returns `[]`.
+
+`GET /api/v1/community/travelers/{userId}` returns a public profile: `displayName`, `bio` (may be `null`) and `statistics` from the whole history, in the same shape as `GET /api/v1/statistics`.
+
+`GET /api/v1/community/travelers/{userId}/trips` returns the traveler's trips, in **the same format and order as `GET /api/v1/trips`** (newest first):
+
+```json
+[
+  { "id": 12, "title": "Europa", "startDate": "2026-05-01", "endDate": "2026-05-10", "stopCount": 3, "totalDistanceKm": 2398.82 }
+]
+```
+
+`GET /api/v1/community/travelers/{userId}/trips/{tripId}` returns one trip with its stops and legs (each with `distanceKm` and `geometry`), in **the same format as `GET /api/v1/trips/{id}`**, so the app can reuse its trip details and map screens.
+
+Errors (`404`, the same for every community endpoint with `{userId}`):
+
+- `"detail": "Nie znaleziono użytkownika."`: the account does not exist **or** its profile is private. Both cases look the same, so nobody can tell whether a private account exists.
+- `"detail": "Nie znaleziono podróży."` (only `.../trips/{tripId}`): the trip does not exist or belongs to another user than `{userId}`.
+
+Visibility is checked on every request and nothing is cached: once a traveler switches the profile to private, the profile and all their trips return `404` immediately.
+
 ### API error format
 
 Every error is an RFC 9457 `ProblemDetail` (`application/problem+json`). `title` and `detail` are user-facing (Polish) and can be shown in the app as they are. Validation errors also carry `fieldErrors` (field name -> message). Messages come straight from the validation annotations, so **request DTOs must define Polish `message`s** (e.g. `@Email(message = "Podaj poprawny adres e-mail.")`). An error of the whole object (class-level constraint) has no field; its message is returned as `detail`. Standard Spring errors (unknown path, wrong HTTP method, unsupported media type) are returned in the same format with Polish texts.
