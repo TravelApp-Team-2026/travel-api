@@ -95,7 +95,8 @@ final goRouterProvider = Provider<GoRouter>((ref) {
             routes: [
               GoRoute(
                 path: '/map',
-                builder: (context, state) => const MapScreen(),
+                builder: (context, state) =>
+                    MapScreen(year: mapYearQuery(state.uri)),
               ),
             ],
           ),

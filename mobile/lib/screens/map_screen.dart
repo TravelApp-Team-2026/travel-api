@@ -6,19 +6,35 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:travel_app/services/api_exception.dart';
+import 'package:travel_app/services/countries_api.dart';
 import 'package:travel_app/services/trips_api.dart';
 import 'package:travel_app/theme/app_colors.dart';
 import 'package:travel_app/widgets/app_map.dart';
+import 'package:travel_app/widgets/country_shapes.dart';
 import 'package:travel_app/widgets/error_view.dart';
 import 'package:travel_app/widgets/map_geometry.dart';
 import 'package:travel_app/widgets/map_legend.dart';
 import 'package:travel_app/widgets/map_route_layer.dart';
+import 'package:travel_app/widgets/visited_countries_bar.dart';
 
 const mapTripCardKey = Key('map-trip-card');
 
-/// Map tab: every trip from T-034, drawn with T-032 styles.
+/// `year` query used when statistics opens the map (`/map?year=2026`).
+/// Null means the whole history. Values outside 1900–2100 are ignored.
+int? mapYearQuery(Uri uri) {
+  final year = int.tryParse(uri.queryParameters['year'] ?? '');
+  if (year == null || year < 1900 || year > 2100) {
+    return null;
+  }
+  return year;
+}
+
+/// Map tab: every trip from T-034, drawn with T-032 styles, visited countries shaded.
 class MapScreen extends ConsumerStatefulWidget {
-  const MapScreen({super.key});
+  const MapScreen({super.key, this.year});
+
+  /// Trip start year from statistics. Null shades every visited country.
+  final int? year;
 
   @override
   ConsumerState<MapScreen> createState() => _MapScreenState();
@@ -33,6 +49,11 @@ class _MapScreenState extends ConsumerState<MapScreen> {
   var _mapReady = false;
   var _visible = false;
   var _request = 0;
+  var _countries = const <VisitedCountry>[];
+  var _shapes = const <String, List<CountryShape>>{};
+  var _showCountries = true;
+  var _countryRequest = 0;
+  String? _countriesError;
   int? _selectedTripId;
   Offset? _pointerDown;
   String? _error;
@@ -47,6 +68,20 @@ class _MapScreenState extends ConsumerState<MapScreen> {
     _visible = visible;
     if (visible) {
       unawaited(_load());
+      unawaited(_loadCountries());
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant MapScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.year == widget.year) {
+      return;
+    }
+    _countries = const [];
+    _countriesError = null;
+    if (_visible) {
+      unawaited(_loadCountries());
     }
   }
 
@@ -85,6 +120,43 @@ class _MapScreenState extends ConsumerState<MapScreen> {
         return;
       }
       setState(() => _error = error.message);
+    }
+  }
+
+  Future<void> _loadCountries() async {
+    final request = ++_countryRequest;
+    final year = widget.year;
+    try {
+      final countries = await ref
+          .read(countriesApiProvider)
+          .listVisited(year: year);
+      if (!mounted || request != _countryRequest || year != widget.year) {
+        return;
+      }
+      setState(() {
+        _countries = countries;
+        _countriesError = null;
+      });
+      final shapes = await ref.read(countryShapesProvider);
+      if (!mounted || request != _countryRequest || year != widget.year) {
+        return;
+      }
+      setState(() => _shapes = shapes);
+    } on ApiException catch (error) {
+      if (!mounted || request != _countryRequest || year != widget.year) {
+        return;
+      }
+      setState(() {
+        _countries = const [];
+        _countriesError = error.message;
+      });
+    } catch (_) {
+      if (!mounted || request != _countryRequest || year != widget.year) {
+        return;
+      }
+      setState(() {
+        _countriesError = 'Nie udało się wczytać granic krajów.';
+      });
     }
   }
 
@@ -226,6 +298,7 @@ class _MapScreenState extends ConsumerState<MapScreen> {
     await context.push('/trips/${trip.id}');
     if (mounted) {
       await _load();
+      await _loadCountries();
     }
   }
 
@@ -260,6 +333,17 @@ class _MapScreenState extends ConsumerState<MapScreen> {
           onPointerDown: _onPointerDown,
           onPointerUp: _onPointerUp,
           children: [
+            if (_showCountries)
+              IgnorePointer(
+                child: PolygonLayer(
+                  key: visitedCountriesLayerKey,
+                  simplificationTolerance: 0,
+                  drawInSingleWorld: true,
+                  polygons: visitedCountryPolygons(_shapes, [
+                    for (final country in _countries) country.code,
+                  ]),
+                ),
+              ),
             ...mapRouteChildren(_legs, selectedIndex: _selectedTripId),
             IgnorePointer(
               child: CircleLayer(
@@ -276,6 +360,21 @@ class _MapScreenState extends ConsumerState<MapScreen> {
               ),
             ),
           ],
+        ),
+        Positioned(
+          left: 16,
+          right: 16,
+          top: 0,
+          child: SafeArea(
+            bottom: false,
+            child: VisitedCountriesBar(
+              count: _countries.length,
+              year: widget.year,
+              visible: _showCountries,
+              error: _countriesError,
+              onChanged: (shown) => setState(() => _showCountries = shown),
+            ),
+          ),
         ),
         if (selected == null)
           const Positioned(left: 16, bottom: 16, child: MapLegend())
