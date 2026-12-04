@@ -29,6 +29,19 @@ int? mapYearQuery(Uri uri) {
   return year;
 }
 
+/// Bumped when statistics opens the map, so a hidden countries layer is shown.
+class ShowVisitedCountriesRequest extends Notifier<int> {
+  @override
+  int build() => 0;
+
+  void ask() => state++;
+}
+
+final showVisitedCountriesRequestProvider =
+    NotifierProvider<ShowVisitedCountriesRequest, int>(
+      ShowVisitedCountriesRequest.new,
+    );
+
 /// Map tab: every trip from T-034, drawn with T-032 styles, visited countries shaded.
 class MapScreen extends ConsumerStatefulWidget {
   const MapScreen({super.key, this.year});
@@ -304,6 +317,12 @@ class _MapScreenState extends ConsumerState<MapScreen> {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen(showVisitedCountriesRequestProvider, (previous, next) {
+      if (previous == next || _showCountries) {
+        return;
+      }
+      setState(() => _showCountries = true);
+    });
     final selected = _selected;
     return LayoutBuilder(
       builder: (context, constraints) {

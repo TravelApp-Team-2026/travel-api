@@ -5,9 +5,11 @@ import 'package:travel_app/main.dart';
 import 'package:travel_app/services/auth_session.dart';
 import 'package:travel_app/services/profile_api.dart';
 import 'package:travel_app/services/token_storage.dart';
+import 'package:travel_app/services/statistics_api.dart';
 import 'package:travel_app/services/trips_api.dart';
 
 import 'fake_profile_api.dart';
+import 'fake_statistics_api.dart';
 import 'fake_trips_api.dart';
 import 'memory_token_storage.dart';
 import 'silent_map_tile_provider.dart';
@@ -20,6 +22,7 @@ void main() {
           silentMapTilesOverride,
           tokenStorageProvider.overrideWithValue(MemoryTokenStorage('jwt')),
           tripsApiProvider.overrideWithValue(FakeTripsApi()),
+          statisticsApiProvider.overrideWithValue(FakeStatisticsApi()),
         ],
         child: const TravelApp(),
       ),
@@ -41,6 +44,7 @@ void main() {
           silentMapTilesOverride,
           tokenStorageProvider.overrideWithValue(MemoryTokenStorage('jwt')),
           tripsApiProvider.overrideWithValue(FakeTripsApi()),
+          statisticsApiProvider.overrideWithValue(FakeStatisticsApi()),
           profileApiProvider.overrideWithValue(
             FakeProfileApi(
               const UserProfile(
@@ -87,6 +91,7 @@ void main() {
           silentMapTilesOverride,
           tokenStorageProvider.overrideWithValue(storage),
           tripsApiProvider.overrideWithValue(FakeTripsApi()),
+          statisticsApiProvider.overrideWithValue(FakeStatisticsApi()),
         ],
         child: const TravelApp(),
       ),

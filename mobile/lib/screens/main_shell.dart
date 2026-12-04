@@ -46,31 +46,6 @@ class MainShell extends ConsumerWidget {
   }
 }
 
-class SectionPlaceholder extends StatelessWidget {
-  const SectionPlaceholder({super.key, required this.title});
-
-  final String title;
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      body: SafeArea(
-        bottom: false,
-        child: Align(
-          alignment: Alignment.topLeft,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
-            child: Text(
-              title,
-              style: Theme.of(context).textTheme.headlineMedium,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 class _Tab {
   const _Tab(this.label, this.icon);
 
