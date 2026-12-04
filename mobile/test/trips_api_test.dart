@@ -69,6 +69,74 @@ void main() {
     expect(formatIsoDate(DateTime(2026, 8, 12)), '2026-08-12');
   });
 
+  test('listMapTrips reads GET /api/v1/trips/map', () async {
+    final dio = Dio();
+    RequestOptions? seen;
+    dio.httpClientAdapter = _JsonAdapter('''
+      [
+        {
+          "id": 7,
+          "title": "Majorka — lato 2026",
+          "startDate": "2026-08-12",
+          "endDate": "2026-08-19",
+          "waypoints": [
+            {"order": 0, "placeName": "Legnica", "latitude": 51.21, "longitude": 16.16, "countryCode": "PL", "countryName": "Polska"},
+            {"order": 1, "placeName": "Berlin", "latitude": 52.52, "longitude": 13.40, "countryCode": "DE", "countryName": "Niemcy"}
+          ],
+          "segments": [
+            {"order": 0, "transportMode": "CAR", "distanceKm": 340.5, "geometry": [
+              {"latitude": 51.21, "longitude": 16.16},
+              {"latitude": 52.52, "longitude": 13.40}
+            ]}
+          ]
+        }
+      ]
+      ''', onRequest: (options) => seen = options);
+
+    final trips = await TripsApi(ApiClient(dio)).listMapTrips();
+
+    expect(seen?.method, 'GET');
+    expect(seen?.path, '/api/v1/trips/map');
+    expect(trips, hasLength(1));
+    expect(trips.single.id, 7);
+    expect(trips.single.title, 'Majorka — lato 2026');
+    expect(trips.single.endDate, DateTime(2026, 8, 19));
+    expect(trips.single.stopCount, 2);
+    expect(trips.single.totalDistanceKm, 340.5);
+    expect(trips.single.modes, [TransportMode.car]);
+    expect(trips.single.legs.single.geometry, [
+      const LatLng(51.21, 16.16),
+      const LatLng(52.52, 13.40),
+    ]);
+  });
+
+  test('listMapTrips skips one invalid trip and keeps the rest', () async {
+    final dio = Dio();
+    dio.httpClientAdapter = _JsonAdapter('''
+      [
+        {"id": 1, "title": "Zła"},
+        {
+          "id": 7,
+          "title": "Majorka — lato 2026",
+          "startDate": "2026-08-12",
+          "endDate": null,
+          "waypoints": [
+            {"placeName": "Legnica", "latitude": 51.21, "longitude": 16.16, "countryCode": "PL", "countryName": "Polska"},
+            {"placeName": "Berlin", "latitude": 52.52, "longitude": 13.40, "countryCode": "DE", "countryName": "Niemcy"}
+          ],
+          "segments": [
+            {"transportMode": "CAR", "distanceKm": 340, "geometry": []}
+          ]
+        }
+      ]
+      ''');
+
+    final trips = await TripsApi(ApiClient(dio)).listMapTrips();
+
+    expect(trips, hasLength(1));
+    expect(trips.single.title, 'Majorka — lato 2026');
+  });
+
   test('getTrip reads GET /api/v1/trips/{id}', () async {
     final dio = Dio();
     RequestOptions? seen;

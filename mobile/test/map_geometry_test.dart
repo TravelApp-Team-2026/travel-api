@@ -210,6 +210,110 @@ void main() {
     expect(stops[2].placeName, 'Palma de Mallorca');
   });
 
+  test('displayLongitudes keeps Hawaii and Japan on the Pacific side', () {
+    const hawaii = -157.86;
+    const tokyo = 139.76;
+    final pair = displayLongitudes([hawaii, tokyo]);
+    expect((pair[0] - pair[1]).abs(), closeTo(62.38, 0.1));
+
+    final withEurope = displayLongitudes([13.40, hawaii, tokyo]);
+    expect((withEurope[1] - withEurope[2]).abs(), closeTo(62.38, 0.1));
+    expect(
+      withEurope.reduce(math.max) - withEurope.reduce(math.min),
+      lessThan(200),
+    );
+  });
+
+  test('shiftPath keeps a Pacific arc attached to the shared window', () {
+    const hawaii = LatLng(21.31, -157.86);
+    const tokyo = LatLng(35.68, 139.76);
+    final arc = planeArc(hawaii, tokyo);
+    final shown = displayLongitudes([hawaii.longitude, tokyo.longitude]);
+    final shifted = shiftPath(arc, hawaii.longitude, shown[0]);
+    expect((shifted.last.longitude - shown[1]).abs(), lessThan(1));
+    for (var i = 1; i < shifted.length; i++) {
+      expect(
+        (shifted[i].longitude - shifted[i - 1].longitude).abs(),
+        lessThan(90),
+      );
+    }
+  });
+
+  test('nearestLegHit chooses the line under the finger', () {
+    final legs = [
+      const MapLeg(
+        mode: TransportMode.car,
+        points: [LatLng(0, 0), LatLng(0, 10)],
+        hitValue: 1,
+      ),
+      const MapLeg(
+        mode: TransportMode.train,
+        points: [LatLng(10, 10), LatLng(10, 11)],
+        hitValue: 2,
+      ),
+    ];
+    Offset project(LatLng point) => Offset(point.longitude, point.latitude);
+
+    expect(
+      nearestLegHit(tap: const Offset(5, 0), legs: legs, toScreen: project),
+      1,
+    );
+    expect(
+      nearestLegHit(
+        tap: const Offset(80, 80),
+        legs: legs,
+        toScreen: project,
+        maxDistance: 5,
+      ),
+      isNull,
+    );
+  });
+
+  test(
+    'shouldRefitCamera fits the first stops and a new one outside the view',
+    () {
+      const known = LatLng(52, 16);
+      const added = LatLng(35, 139);
+      final stops = [
+        (key: stopKey(known), point: known),
+        (key: stopKey(added), point: added),
+      ];
+
+      expect(
+        shouldRefitCamera(
+          alreadyFitted: const {},
+          stops: [(key: stopKey(known), point: known)],
+          isInView: (_) => true,
+        ),
+        isTrue,
+      );
+      expect(
+        shouldRefitCamera(
+          alreadyFitted: {stopKey(known)},
+          stops: [(key: stopKey(known), point: known)],
+          isInView: (_) => false,
+        ),
+        isFalse,
+      );
+      expect(
+        shouldRefitCamera(
+          alreadyFitted: {stopKey(known)},
+          stops: stops,
+          isInView: (point) => point.longitude < 50,
+        ),
+        isTrue,
+      );
+      expect(
+        shouldRefitCamera(
+          alreadyFitted: {stopKey(known)},
+          stops: stops,
+          isInView: (_) => true,
+        ),
+        isFalse,
+      );
+    },
+  );
+
   test('polylineFor uses T-014 color and dashed other', () {
     const a = LatLng(51.21, 16.16);
     const b = LatLng(52.52, 13.40);

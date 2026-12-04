@@ -159,6 +159,78 @@ class TripDetails {
   }
 }
 
+/// One trip from `GET /api/v1/trips/map`. That payload has no total distance,
+/// so [totalDistanceKm] is the sum of the leg lengths.
+class TripOnMap {
+  const TripOnMap({
+    required this.id,
+    required this.title,
+    required this.startDate,
+    this.endDate,
+    required this.waypoints,
+    required this.legs,
+  });
+
+  final int id;
+  final String title;
+  final DateTime startDate;
+  final DateTime? endDate;
+  final List<Place> waypoints;
+  final List<TripLeg> legs;
+
+  int get stopCount => waypoints.length;
+
+  double get totalDistanceKm {
+    var sum = 0.0;
+    for (final leg in legs) {
+      sum += leg.distanceKm;
+    }
+    return sum;
+  }
+
+  /// Modes in trip order, each once — the icons on the selected-route card.
+  List<TransportMode> get modes {
+    final seen = <TransportMode>{};
+    return [
+      for (final leg in legs)
+        if (seen.add(leg.mode)) leg.mode,
+    ];
+  }
+
+  factory TripOnMap.fromJson(Object? data) {
+    if (data is! Map) {
+      throw const ApiException('Serwer zwrócił nieprawidłową podróż.');
+    }
+    final id = data['id'];
+    final title = data['title'];
+    final startDate = data['startDate'];
+    final endDate = data['endDate'];
+    final waypoints = data['waypoints'];
+    final segments = data['segments'];
+    if (id is! num ||
+        title is! String ||
+        startDate is! String ||
+        waypoints is! List ||
+        segments is! List ||
+        (endDate != null && endDate is! String)) {
+      throw const ApiException('Serwer zwrócił nieprawidłową podróż.');
+    }
+    final places = [for (final item in waypoints) Place.fromJson(item)];
+    final legs = [for (final item in segments) _legFromSegment(item)];
+    if (places.length < 2 || legs.length != places.length - 1) {
+      throw const ApiException('Serwer zwrócił nieprawidłową podróż.');
+    }
+    return TripOnMap(
+      id: id.toInt(),
+      title: title,
+      startDate: _parseDate(startDate),
+      endDate: endDate == null ? null : _parseDate(endDate as String),
+      waypoints: places,
+      legs: legs,
+    );
+  }
+}
+
 TripLeg _legFromSegment(Object? data) {
   if (data is! Map) {
     throw const ApiException('Serwer zwrócił nieprawidłowy odcinek.');
@@ -255,6 +327,27 @@ class TripsApi {
       throw const ApiException('Serwer zwrócił nieprawidłową listę podróży.');
     }
     return [for (final item in data) TripSummary.fromJson(item)];
+  }
+
+  /// Every trip with stops and leg geometry, one response (T-034).
+  Future<List<TripOnMap>> listMapTrips() async {
+    final response = await _client.get<dynamic>('/api/v1/trips/map');
+    final data = response.data;
+    if (data is! List) {
+      throw const ApiException('Serwer zwrócił nieprawidłową listę podróży.');
+    }
+    final trips = <TripOnMap>[];
+    for (final item in data) {
+      try {
+        trips.add(TripOnMap.fromJson(item));
+      } on ApiException {
+        // One broken trip must not wipe the rest of the map.
+      }
+    }
+    if (data.isNotEmpty && trips.isEmpty) {
+      throw const ApiException('Serwer zwrócił nieprawidłową listę podróży.');
+    }
+    return trips;
   }
 
   Future<TripDetails> getTrip(int id) async {

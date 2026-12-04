@@ -7,6 +7,12 @@ import 'package:travel_app/widgets/map_geometry.dart';
 
 const mapTrainTicksKey = Key('map-train-ticks');
 
+int _hitOf(MapLeg leg, int index) => leg.hitValue ?? index;
+
+bool _isSelected(List<MapLeg> legs, int index, int? selected) {
+  return selected != null && _hitOf(legs[index], index) == selected;
+}
+
 /// Polylines and train ticks as separate [FlutterMap] children — not a nested
 /// stack, so each layer participates in the map the way flutter_map expects.
 List<Widget> mapRouteChildren(
@@ -14,38 +20,35 @@ List<Widget> mapRouteChildren(
   int? selectedIndex,
   LayerHitNotifier<int>? hitNotifier,
 }) {
-  final selected =
-      selectedIndex != null && selectedIndex >= 0 && selectedIndex < legs.length
-      ? selectedIndex
-      : null;
   Widget layer = PolylineLayer<int>(
     simplificationTolerance: 0,
     cullingMargin: null,
     drawInSingleWorld: true,
     hitNotifier: hitNotifier,
     polylines: [
-      if (selected != null)
-        Polyline(
-          points: legs[selected].points,
-          color: AppColors.primary.withValues(alpha: 0.28),
-          strokeWidth: 16,
-          strokeCap: StrokeCap.round,
-          strokeJoin: StrokeJoin.round,
-          hitValue: selected,
-        ),
+      for (var i = 0; i < legs.length; i++)
+        if (_isSelected(legs, i, selectedIndex))
+          Polyline(
+            points: legs[i].points,
+            color: AppColors.primary.withValues(alpha: 0.28),
+            strokeWidth: 16,
+            strokeCap: StrokeCap.round,
+            strokeJoin: StrokeJoin.round,
+            hitValue: _hitOf(legs[i], i),
+          ),
       for (var i = 0; i < legs.length; i++)
         polylineFor(
           legs[i],
-          hitValue: i,
-          selected: selected == i,
-          dimmed: selected != null && selected != i,
+          hitValue: _hitOf(legs[i], i),
+          selected: _isSelected(legs, i, selectedIndex),
+          dimmed: selectedIndex != null && !_isSelected(legs, i, selectedIndex),
         ),
     ],
   );
   if (hitNotifier == null) {
     layer = IgnorePointer(child: layer);
   }
-  return [layer, MapTrainTickLayer(legs: legs, selectedIndex: selected)];
+  return [layer, MapTrainTickLayer(legs: legs, selectedIndex: selectedIndex)];
 }
 
 Polyline<int> polylineFor(
@@ -98,7 +101,9 @@ class MapTrainTickLayer extends StatelessWidget {
               if (legs[i].mode == TransportMode.train)
                 (
                   leg: legs[i],
-                  dimmed: selectedIndex != null && selectedIndex != i,
+                  dimmed:
+                      selectedIndex != null &&
+                      _hitOf(legs[i], i) != selectedIndex,
                 ),
           ],
         ),
