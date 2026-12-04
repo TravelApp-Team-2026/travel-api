@@ -12,10 +12,12 @@ import 'package:travel_app/theme/app_palette.dart';
 import 'package:travel_app/widgets/empty_state_view.dart';
 import 'package:travel_app/widgets/error_view.dart';
 import 'package:travel_app/widgets/loading_view.dart';
+import 'package:travel_app/widgets/statistics_breakdown.dart';
 
 const statisticsShowOnMapKey = Key('statistics-show-on-map');
+const statisticsListKey = Key('statistics-list');
 
-/// Statistics tab: four cards for the whole history, empty state, map shortcut.
+/// Statistics tab: year chips, cards, distance chart, countries, map shortcut.
 class StatisticsScreen extends ConsumerStatefulWidget {
   const StatisticsScreen({super.key});
 
@@ -31,6 +33,7 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> {
   var _visible = false;
   var _refreshing = false;
   var _request = 0;
+  int? _year;
   TravelStatistics? _stats;
   String? _error;
 
@@ -45,10 +48,14 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> {
     if (visible) {
       final refresh = _stats != null;
       // The shell flips TickerMode while the tree is locked.
+      final filter = ref.read(statisticsYearFilterProvider.notifier);
+      final year = filter.explicit
+          ? ref.read(statisticsYearFilterProvider)
+          : _year;
       unawaited(
         Future<void>.microtask(() {
           if (mounted) {
-            return _load(fromRefresh: refresh);
+            return _loadYear(year, fromRefresh: refresh);
           }
         }),
       );
@@ -56,10 +63,16 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> {
   }
 
   bool _isNewAccount(TravelStatistics stats) {
-    return stats.totalTrips == 0 && stats.availableYears.isEmpty;
+    return _year == null &&
+        stats.totalTrips == 0 &&
+        stats.availableYears.isEmpty;
   }
 
   Future<void> _load({bool fromRefresh = false}) async {
+    return _loadYear(_year, fromRefresh: fromRefresh);
+  }
+
+  Future<void> _loadYear(int? year, {required bool fromRefresh}) async {
     final request = ++_request;
     if (!fromRefresh) {
       setState(() {
@@ -71,16 +84,24 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> {
       setState(() => _refreshing = true);
     }
     try {
-      final stats = await ref.read(statisticsApiProvider).statistics();
+      final api = ref.read(statisticsApiProvider);
+      var stats = await api.statistics(year: year);
+      var shownYear = year;
+      if (year != null && !stats.availableYears.contains(year)) {
+        stats = await api.statistics();
+        shownYear = null;
+      }
       if (!mounted || request != _request) {
         return;
       }
       setState(() {
         _stats = stats;
+        _year = shownYear;
         _status = _Status.ready;
         _error = null;
         _refreshing = false;
       });
+      ref.read(statisticsYearFilterProvider.notifier).apply(shownYear);
     } on ApiException catch (error) {
       if (!mounted || request != _request) {
         return;
@@ -111,14 +132,29 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> {
     await context.push('/trips/new');
   }
 
+  void _selectYear(int? year) {
+    if (year == _year) {
+      return;
+    }
+    unawaited(_loadYear(year, fromRefresh: true));
+  }
+
   void _openMap() {
     ref.read(showVisitedCountriesRequestProvider.notifier).ask();
-    context.go('/map');
+    context.go(mapLocationForYear(_year));
   }
 
   @override
   Widget build(BuildContext context) {
+    ref.listen(statisticsYearFilterProvider, (previous, next) {
+      if (next == _year) {
+        return;
+      }
+      unawaited(_loadYear(next, fromRefresh: _stats != null));
+    });
     final stats = _stats;
+    final showYears =
+        _status == _Status.ready && stats != null && !_isNewAccount(stats);
 
     return ScaffoldMessenger(
       key: _messengerKey,
@@ -132,6 +168,7 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> {
                 padding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
                 child: _Header(
                   status: _status,
+                  year: _year,
                   empty: stats != null && _isNewAccount(stats),
                 ),
               ),
@@ -139,6 +176,14 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> {
                 const LinearProgressIndicator(minHeight: 2)
               else
                 const SizedBox(height: 2),
+              if (showYears) ...[
+                const SizedBox(height: 14),
+                _YearChips(
+                  years: stats.availableYears,
+                  selected: _year,
+                  onSelected: _selectYear,
+                ),
+              ],
               const SizedBox(height: 12),
               Expanded(child: _body()),
             ],
@@ -182,10 +227,15 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> {
         return _PullToRefresh(
           onRefresh: () => _load(fromRefresh: true),
           child: ListView(
+            key: statisticsListKey,
             physics: _refreshPhysics,
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
             children: [
               _Cards(stats: stats),
+              const SizedBox(height: 16),
+              StatisticsDistanceChart(stats: stats),
+              const SizedBox(height: 16),
+              StatisticsCountriesList(stats: stats),
               const SizedBox(height: 16),
               _ShowOnMapButton(onPressed: _openMap),
             ],
@@ -196,9 +246,14 @@ class _StatisticsScreenState extends ConsumerState<StatisticsScreen> {
 }
 
 class _Header extends StatelessWidget {
-  const _Header({required this.status, required this.empty});
+  const _Header({
+    required this.status,
+    required this.year,
+    required this.empty,
+  });
 
   final _Status status;
+  final int? year;
   final bool empty;
 
   @override
@@ -207,7 +262,7 @@ class _Header extends StatelessWidget {
     final colors = theme.colorScheme;
     final subtitle = switch (status) {
       _Status.loading || _Status.error => '',
-      _Status.ready => empty ? 'Brak danych' : statisticsPeriodSubtitle(null),
+      _Status.ready => empty ? 'Brak danych' : statisticsPeriodSubtitle(year),
     };
 
     return Column(
@@ -224,6 +279,96 @@ class _Header extends StatelessWidget {
           ),
         ],
       ],
+    );
+  }
+}
+
+class _YearChips extends StatelessWidget {
+  const _YearChips({
+    required this.years,
+    required this.selected,
+    required this.onSelected,
+  });
+
+  final List<int> years;
+  final int? selected;
+  final ValueChanged<int?> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: 36,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        itemCount: years.length + 1,
+        separatorBuilder: (context, index) => const SizedBox(width: 8),
+        itemBuilder: (context, index) {
+          if (index == 0) {
+            return _YearChip(
+              label: 'Wszystko',
+              selected: selected == null,
+              onTap: () => onSelected(null),
+            );
+          }
+          final year = years[index - 1];
+          return _YearChip(
+            label: '$year',
+            selected: selected == year,
+            onTap: () => onSelected(year),
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _YearChip extends StatelessWidget {
+  const _YearChip({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final radius = BorderRadius.circular(18);
+
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: Material(
+        color: selected ? colors.primary : colors.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: radius,
+          side: BorderSide(
+            color: selected ? colors.primary : colors.outline,
+            width: 1.5,
+          ),
+        ),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: radius,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Center(
+              child: Text(
+                label,
+                style: theme.textTheme.labelLarge?.copyWith(
+                  color: selected ? colors.onPrimary : colors.onSurface,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

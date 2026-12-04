@@ -18,6 +18,7 @@ import 'package:travel_app/widgets/map_route_layer.dart';
 import 'package:travel_app/widgets/visited_countries_bar.dart';
 
 const mapTripCardKey = Key('map-trip-card');
+const mapClearFiltersKey = Key('map-clear-filters');
 
 /// `year` query used when statistics opens the map (`/map?year=2026`).
 /// Null means the whole history. Values outside 1900–2100 are ignored.
@@ -42,11 +43,37 @@ final showVisitedCountriesRequestProvider =
       ShowVisitedCountriesRequest.new,
     );
 
+/// Year chosen in statistics. Null is the whole history.
+///
+/// The map draws this year whether it was opened with "Pokaż na mapie" or the
+/// Map tab. A stale `/map?year=` does not override a choice already made here.
+class StatisticsYearFilter extends Notifier<int?> {
+  var explicit = false;
+
+  @override
+  int? build() => null;
+
+  void apply(int? year) {
+    explicit = true;
+    if (state == year) {
+      return;
+    }
+    state = year;
+  }
+}
+
+final statisticsYearFilterProvider =
+    NotifierProvider<StatisticsYearFilter, int?>(StatisticsYearFilter.new);
+
+String mapLocationForYear(int? year) {
+  return year == null ? '/map' : '/map?year=$year';
+}
+
 /// Map tab: every trip from T-034, drawn with T-032 styles, visited countries shaded.
 class MapScreen extends ConsumerStatefulWidget {
   const MapScreen({super.key, this.year});
 
-  /// Trip start year from statistics. Null shades every visited country.
+  /// Trip start year from statistics. Null draws every trip and country.
   final int? year;
 
   @override
@@ -61,6 +88,7 @@ class _MapScreenState extends ConsumerState<MapScreen> {
   var _fittedStops = <String>{};
   var _mapReady = false;
   var _visible = false;
+  var _routeSyncScheduled = false;
   var _request = 0;
   var _countries = const <VisitedCountry>[];
   var _shapes = const <String, List<CountryShape>>{};
@@ -79,22 +107,49 @@ class _MapScreenState extends ConsumerState<MapScreen> {
       return;
     }
     _visible = visible;
-    if (visible) {
-      unawaited(_load());
-      unawaited(_loadCountries());
-    }
-  }
-
-  @override
-  void didUpdateWidget(covariant MapScreen oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.year == widget.year) {
+    if (!visible) {
       return;
     }
-    _countries = const [];
-    _countriesError = null;
-    if (_visible) {
-      unawaited(_loadCountries());
+    final filter = ref.read(statisticsYearFilterProvider.notifier);
+    if (!filter.explicit && widget.year != null) {
+      final year = widget.year;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          ref.read(statisticsYearFilterProvider.notifier).apply(year);
+        }
+      });
+      return;
+    }
+    _scheduleRouteSync();
+    unawaited(_load());
+    unawaited(_loadCountries());
+  }
+
+  int? get _filterYear => ref.read(statisticsYearFilterProvider);
+
+  void _scheduleRouteSync() {
+    final year = _filterYear;
+    if (!_visible || widget.year == year || _routeSyncScheduled) {
+      return;
+    }
+    _routeSyncScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _routeSyncScheduled = false;
+      if (!mounted || !_visible) {
+        return;
+      }
+      final current = ref.read(statisticsYearFilterProvider);
+      if (widget.year == current) {
+        return;
+      }
+      context.go(mapLocationForYear(current));
+    });
+  }
+
+  void _clearYear() {
+    ref.read(statisticsYearFilterProvider.notifier).apply(null);
+    if (widget.year != null) {
+      context.go('/map');
     }
   }
 
@@ -106,20 +161,25 @@ class _MapScreenState extends ConsumerState<MapScreen> {
 
   Future<void> _load() async {
     final request = ++_request;
+    final year = _filterYear;
     if (_error != null) {
       setState(() => _error = null);
     }
     try {
       final trips = await ref.read(tripsApiProvider).listMapTrips();
-      if (!mounted || request != _request) {
+      if (!mounted || request != _request || year != _filterYear) {
         return;
       }
-      final placed = _placeTrips(trips);
-      final selected = trips.any((trip) => trip.id == _selectedTripId)
+      final visible = [
+        for (final trip in trips)
+          if (year == null || trip.startDate.year == year) trip,
+      ];
+      final placed = _placeTrips(visible);
+      final selected = visible.any((trip) => trip.id == _selectedTripId)
           ? _selectedTripId
           : null;
       setState(() {
-        _trips = trips;
+        _trips = visible;
         _legs = placed.legs;
         _stops = placed.stops;
         _selectedTripId = selected;
@@ -138,12 +198,12 @@ class _MapScreenState extends ConsumerState<MapScreen> {
 
   Future<void> _loadCountries() async {
     final request = ++_countryRequest;
-    final year = widget.year;
+    final year = _filterYear;
     try {
       final countries = await ref
           .read(countriesApiProvider)
           .listVisited(year: year);
-      if (!mounted || request != _countryRequest || year != widget.year) {
+      if (!mounted || request != _countryRequest || year != _filterYear) {
         return;
       }
       setState(() {
@@ -151,12 +211,12 @@ class _MapScreenState extends ConsumerState<MapScreen> {
         _countriesError = null;
       });
       final shapes = await ref.read(countryShapesProvider);
-      if (!mounted || request != _countryRequest || year != widget.year) {
+      if (!mounted || request != _countryRequest || year != _filterYear) {
         return;
       }
       setState(() => _shapes = shapes);
     } on ApiException catch (error) {
-      if (!mounted || request != _countryRequest || year != widget.year) {
+      if (!mounted || request != _countryRequest || year != _filterYear) {
         return;
       }
       setState(() {
@@ -164,7 +224,7 @@ class _MapScreenState extends ConsumerState<MapScreen> {
         _countriesError = error.message;
       });
     } catch (_) {
-      if (!mounted || request != _countryRequest || year != widget.year) {
+      if (!mounted || request != _countryRequest || year != _filterYear) {
         return;
       }
       setState(() {
@@ -323,6 +383,16 @@ class _MapScreenState extends ConsumerState<MapScreen> {
       }
       setState(() => _showCountries = true);
     });
+    ref.listen(statisticsYearFilterProvider, (previous, next) {
+      if (previous == next) {
+        return;
+      }
+      _fittedStops = {};
+      unawaited(_load());
+      unawaited(_loadCountries());
+      _scheduleRouteSync();
+    });
+    final year = ref.watch(statisticsYearFilterProvider);
     final selected = _selected;
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -332,12 +402,12 @@ class _MapScreenState extends ConsumerState<MapScreen> {
             _clampZoomToFill(height);
           }
         });
-        return _stack(selected);
+        return _stack(selected, year);
       },
     );
   }
 
-  Widget _stack(TripOnMap? selected) {
+  Widget _stack(TripOnMap? selected, int? year) {
     return Stack(
       children: [
         AppMap(
@@ -386,12 +456,21 @@ class _MapScreenState extends ConsumerState<MapScreen> {
           top: 0,
           child: SafeArea(
             bottom: false,
-            child: VisitedCountriesBar(
-              count: _countries.length,
-              year: widget.year,
-              visible: _showCountries,
-              error: _countriesError,
-              onChanged: (shown) => setState(() => _showCountries = shown),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                VisitedCountriesBar(
+                  count: _countries.length,
+                  year: year,
+                  visible: _showCountries,
+                  error: _countriesError,
+                  onChanged: (shown) => setState(() => _showCountries = shown),
+                ),
+                if (year != null) ...[
+                  const SizedBox(height: 8),
+                  _ClearFiltersButton(onPressed: _clearYear),
+                ],
+              ],
             ),
           ),
         ),
@@ -417,6 +496,36 @@ class _MapScreenState extends ConsumerState<MapScreen> {
             ),
           ),
       ],
+    );
+  }
+}
+
+class _ClearFiltersButton extends StatelessWidget {
+  const _ClearFiltersButton({required this.onPressed});
+
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return TextButton(
+      key: mapClearFiltersKey,
+      onPressed: onPressed,
+      style: TextButton.styleFrom(
+        foregroundColor: AppColors.primaryPressed,
+        backgroundColor: AppColors.surface.withValues(alpha: 0.97),
+        minimumSize: const Size(0, 32),
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        textStyle: theme.textTheme.labelLarge?.copyWith(
+          fontWeight: FontWeight.w700,
+        ),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(10),
+          side: const BorderSide(color: AppColors.border),
+        ),
+      ),
+      child: const Text('Wyczyść filtry'),
     );
   }
 }

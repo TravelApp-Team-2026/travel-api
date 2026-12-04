@@ -8,8 +8,7 @@ const _invalid = ApiException('Serwer zwrócił nieprawidłowe statystyki.');
 
 /// Totals from `GET /api/v1/statistics` (T-038).
 ///
-/// The tab shows the four counts. Transport distances and the country list
-/// stay on the model so a later chart can use the same response.
+/// The tab shows the four counts, the transport chart and the country list.
 class TravelStatistics {
   const TravelStatistics({
     required this.totalTrips,

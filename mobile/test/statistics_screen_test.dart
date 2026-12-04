@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:travel_app/main.dart';
+import 'package:travel_app/screens/map_screen.dart';
 import 'package:travel_app/screens/statistics_screen.dart';
 import 'package:travel_app/services/api_exception.dart';
 import 'package:travel_app/services/countries_api.dart';
@@ -28,18 +31,31 @@ TravelStatistics _stats({
   int countries = 8,
   int places = 12,
   List<int> years = const [2026, 2025, 2024],
+  List<VisitedCountry> countryList = const [
+    VisitedCountry(code: 'PL', name: 'Polska', tripCount: 3),
+  ],
+  Map<TransportMode, double>? distances,
 }) {
   return TravelStatistics(
     totalTrips: trips,
     totalDistanceKm: distanceKm,
-    distanceByTransportMode: const {
-      TransportMode.car: 1030.0,
-      TransportMode.plane: 9043.0,
-      TransportMode.train: 1510.0,
-      TransportMode.other: 45.0,
-    },
+    distanceByTransportMode:
+        distances ??
+        (distanceKm == 11628
+            ? const {
+                TransportMode.car: 1030.0,
+                TransportMode.plane: 9043.0,
+                TransportMode.train: 1510.0,
+                TransportMode.other: 45.0,
+              }
+            : {
+                TransportMode.car: 0,
+                TransportMode.plane: distanceKm,
+                TransportMode.train: 0,
+                TransportMode.other: 0,
+              }),
     visitedCountriesCount: countries,
-    visitedCountries: const [],
+    visitedCountries: countryList,
     visitedPlacesCount: places,
     availableYears: years,
   );
@@ -53,20 +69,158 @@ void main() {
 
     expect(find.text('Statystyki'), findsOneWidget);
     expect(find.text('Cała historia podróży'), findsOneWidget);
+    expect(find.text('Wszystko'), findsOneWidget);
+    expect(find.text('2026'), findsOneWidget);
     expect(find.text('4'), findsOneWidget);
     expect(find.text('podróże'), findsOneWidget);
-    expect(find.text('8'), findsOneWidget);
+    expect(find.text('8'), findsNWidgets(2));
     expect(find.text('krajów'), findsOneWidget);
+    expect(find.text('Dystans wg transportu'), findsOneWidget);
+    expect(find.text('Samolot'), findsOneWidget);
+    expect(find.text('9 043 km · 77,8%'), findsOneWidget);
+    expect(find.text('Odwiedzone kraje'), findsOneWidget);
+    expect(find.text('Polska'), findsOneWidget);
+    expect(find.text('3 podróże'), findsOneWidget);
     expect(find.text('11 628 km'), findsOneWidget);
     expect(find.text('łączny dystans'), findsOneWidget);
     expect(find.text('12'), findsOneWidget);
     expect(find.text('odwiedzonych miejsc'), findsOneWidget);
+    await _scrollToMap(tester);
     expect(find.text('Pokaż na mapie'), findsOneWidget);
   });
 
-  testWidgets('show on map opens the whole history', (tester) async {
+  testWidgets('a year chip reloads that year', (tester) async {
+    final api = FakeStatisticsApi(_stats())
+      ..byYear[2026] = _stats(
+        trips: 1,
+        distanceKm: 100,
+        countries: 1,
+        places: 3,
+        distances: const {
+          TransportMode.car: 0,
+          TransportMode.plane: 100,
+          TransportMode.train: 0,
+          TransportMode.other: 0,
+        },
+        countryList: const [
+          VisitedCountry(code: 'ES', name: 'Hiszpania', tripCount: 1),
+        ],
+      );
+    await _pump(tester, api);
+
+    await tester.tap(find.text('2026'));
+    await tester.pumpAndSettle();
+
+    expect(api.lastYear, 2026);
+    expect(api.calls, 2);
+    expect(find.text('Podróże z 2026'), findsOneWidget);
+    expect(find.text('podróż'), findsOneWidget);
+    expect(find.text('1 podróż'), findsOneWidget);
+    expect(find.text('kraj'), findsOneWidget);
+    expect(find.text('100 km'), findsOneWidget);
+    expect(find.text('100 km · 100,0%'), findsOneWidget);
+    expect(find.text('Hiszpania'), findsOneWidget);
+    expect(find.text('Polska'), findsNothing);
+    expect(find.text('9 043 km · 77,8%'), findsNothing);
+    expect(find.text('3'), findsOneWidget);
+    expect(find.text('odwiedzone miejsca'), findsOneWidget);
+
+    await tester.tap(find.text('Wszystko'));
+    await tester.pumpAndSettle();
+
+    expect(api.lastYear, isNull);
+    expect(find.text('Cała historia podróży'), findsOneWidget);
+    expect(find.text('11 628 km'), findsOneWidget);
+    expect(find.text('9 043 km · 77,8%'), findsOneWidget);
+    expect(find.text('Polska'), findsOneWidget);
+    expect(find.text('Hiszpania'), findsNothing);
+  });
+
+  testWidgets('a year chip waits for the response', (tester) async {
+    final api = FakeStatisticsApi(_stats());
+    await _pump(tester, api);
+    final gate = Completer<void>();
+    api.gate = gate.future;
+    api.byYear[2026] = _stats(
+      trips: 1,
+      distanceKm: 100,
+      countries: 2,
+      places: 3,
+    );
+
+    await tester.tap(find.text('2026'));
+    await tester.pump();
+
+    expect(find.text('Cała historia podróży'), findsOneWidget);
+    expect(find.text('11 628 km'), findsOneWidget);
+    expect(find.text('Podróże z 2026'), findsNothing);
+
+    gate.complete();
+    await tester.pumpAndSettle();
+
+    expect(find.text('Podróże z 2026'), findsOneWidget);
+    expect(find.text('100 km'), findsOneWidget);
+  });
+
+  testWidgets('a failed year switch keeps the previous totals', (tester) async {
+    final api = FakeStatisticsApi(_stats());
+    await _pump(tester, api);
+    api.error = const ApiException('Brak połączenia');
+
+    await tester.tap(find.text('2025'));
+    await tester.pump();
+    await tester.pump();
+
+    expect(api.lastYear, 2025);
+    expect(find.text('Brak połączenia'), findsOneWidget);
+    expect(find.text('Cała historia podróży'), findsOneWidget);
+    expect(find.text('11 628 km'), findsOneWidget);
+    expect(find.text('Nie udało się wczytać statystyk'), findsNothing);
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('a year missing from the history falls back to everything', (
+    tester,
+  ) async {
+    final api = FakeStatisticsApi(_stats())
+      ..byYear[2025] = _stats(
+        trips: 0,
+        distanceKm: 0,
+        countries: 0,
+        places: 0,
+        years: const [2026, 2024],
+      );
+    await _pump(tester, api);
+
+    await tester.tap(find.text('2025'));
+    await tester.pumpAndSettle();
+
+    expect(api.calls, 3);
+    expect(api.lastYear, isNull);
+    expect(find.text('Cała historia podróży'), findsOneWidget);
+    expect(find.text('11 628 km'), findsOneWidget);
+    expect(find.text('Podróże z 2025'), findsNothing);
+  });
+
+  testWidgets('show on map opens the selected period', (tester) async {
     final router = await _pump(tester, FakeStatisticsApi(_stats()));
 
+    await tester.tap(find.text('2026'));
+    await tester.pumpAndSettle();
+    await _scrollToMap(tester);
+    await tester.tap(find.byKey(statisticsShowOnMapKey));
+    await tester.pumpAndSettle();
+
+    expect(router.state.uri.toString(), '/map?year=2026');
+    expect(find.text('map-2026'), findsOneWidget);
+  });
+
+  testWidgets('show on map without a year opens the whole history', (
+    tester,
+  ) async {
+    final router = await _pump(tester, FakeStatisticsApi(_stats()));
+
+    await _scrollToMap(tester);
     await tester.tap(find.byKey(statisticsShowOnMapKey));
     await tester.pumpAndSettle();
 
@@ -88,6 +242,7 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('Pokaż na mapie'), findsNothing);
+    expect(find.text('Wszystko'), findsNothing);
     expect(api.calls, 1);
 
     await tester.tap(find.text('Dodaj podróż'));
@@ -147,12 +302,75 @@ void main() {
 
     await tester.tap(find.text('Statystyki'));
     await tester.pumpAndSettle();
+    await _scrollToMap(tester);
     await tester.tap(find.byKey(statisticsShowOnMapKey));
     await tester.pumpAndSettle();
 
     expect(find.byType(FlutterMap), findsOneWidget);
     expect(find.text('2 kraje · wszystkie lata'), findsOneWidget);
     expect(countries.lastYear, isNull);
+    await tester.pump(appMapTileThrottle);
+    await tester.pump(appMapTileThrottle);
+  });
+
+  testWidgets('the map tab keeps the year chosen in statistics', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final statistics = FakeStatisticsApi(_stats())
+      ..byYear[2026] = _stats(
+        trips: 1,
+        distanceKm: 100,
+        countries: 1,
+        places: 2,
+      );
+    final countries = FakeCountriesApi()
+      ..countries = const [
+        VisitedCountry(code: 'PL', name: 'Polska', tripCount: 2),
+        VisitedCountry(code: 'DE', name: 'Niemcy', tripCount: 1),
+      ]
+      ..byYear[2026] = const [
+        VisitedCountry(code: 'ES', name: 'Hiszpania', tripCount: 1),
+      ];
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          silentMapTilesOverride,
+          tokenStorageProvider.overrideWithValue(MemoryTokenStorage('jwt')),
+          tripsApiProvider.overrideWithValue(FakeTripsApi()),
+          countriesApiProvider.overrideWithValue(countries),
+          statisticsApiProvider.overrideWithValue(statistics),
+          countryShapesProvider.overrideWith((ref) => Future.value(const {})),
+        ],
+        child: const TravelApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Statystyki'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('2026'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Mapa').last);
+    await _settleMap(tester);
+
+    expect(find.text('1 kraj · 2026'), findsOneWidget);
+    expect(countries.lastYear, 2026);
+    expect(find.text('Wyczyść filtry'), findsOneWidget);
+
+    await tester.tap(find.byKey(mapClearFiltersKey));
+    await _settleMap(tester);
+    await tester.tap(find.text('Statystyki').last);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Cała historia podróży'), findsOneWidget);
+    expect(find.text('11 628 km'), findsOneWidget);
+    expect(find.text('Podróże z 2026'), findsNothing);
     await tester.pump(appMapTileThrottle);
     await tester.pump(appMapTileThrottle);
   });
@@ -180,6 +398,7 @@ void main() {
 
     await tester.tap(find.text('Statystyki'));
     await tester.pumpAndSettle();
+    await _scrollToMap(tester);
     await tester.tap(find.byKey(statisticsShowOnMapKey));
     await _settleMap(tester);
     expect(find.byKey(visitedCountriesLayerKey), findsOneWidget);
@@ -191,11 +410,23 @@ void main() {
     await tester.tap(find.text('Statystyki').last);
     await tester.pump();
     await tester.pump();
+    await _scrollToMap(tester);
     await tester.tap(find.byKey(statisticsShowOnMapKey));
     await _settleMap(tester);
 
     expect(find.byKey(visitedCountriesLayerKey), findsOneWidget);
   });
+}
+
+Future<void> _scrollToMap(WidgetTester tester) {
+  return tester.scrollUntilVisible(
+    find.byKey(statisticsShowOnMapKey),
+    400,
+    scrollable: find.descendant(
+      of: find.byKey(statisticsListKey),
+      matching: find.byType(Scrollable),
+    ),
+  );
 }
 
 Future<void> _settleMap(WidgetTester tester) async {
