@@ -6,15 +6,20 @@ import 'package:go_router/go_router.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:travel_app/screens/map_screen.dart';
 import 'package:travel_app/services/api_exception.dart';
+import 'package:travel_app/services/countries_api.dart';
 import 'package:travel_app/services/place_search_api.dart';
 import 'package:travel_app/services/trips_api.dart';
+import 'package:travel_app/theme/app_colors.dart';
 import 'package:travel_app/theme/app_theme.dart';
 import 'package:travel_app/theme/transport_mode.dart';
 import 'package:travel_app/widgets/app_map.dart';
+import 'package:travel_app/widgets/country_shapes.dart';
 import 'package:travel_app/widgets/error_view.dart';
 import 'package:travel_app/widgets/map_legend.dart';
 import 'package:travel_app/widgets/map_route_layer.dart';
+import 'package:travel_app/widgets/visited_countries_bar.dart';
 
+import 'fake_countries_api.dart';
 import 'fake_trips_api.dart';
 import 'silent_map_tile_provider.dart';
 
@@ -119,6 +124,8 @@ Widget _mapHost(FakeTripsApi api, GlobalKey<_MapHostState> key) {
     overrides: [
       silentMapTilesOverride,
       tripsApiProvider.overrideWithValue(api),
+      countriesApiProvider.overrideWithValue(FakeCountriesApi()),
+      countryShapesProvider.overrideWith((ref) => Future.value(const {})),
     ],
     child: MaterialApp(
       theme: AppTheme.light,
@@ -147,11 +154,25 @@ class _MapHostState extends State<_MapHost> {
   }
 }
 
-Widget _mapApp(FakeTripsApi api, {bool visible = true}) {
+const _shapeJson = '''
+{"type":"FeatureCollection","features":[
+  {"type":"Feature","properties":{"ISO_A2":"PL"},"geometry":{"type":"Polygon","coordinates":[[[14,49],[24,49],[24,55],[14,55],[14,49]]]}},
+  {"type":"Feature","properties":{"ISO_A2":"DE"},"geometry":{"type":"Polygon","coordinates":[[[6,47],[15,47],[15,55],[6,55],[6,47]]]}}
+]}
+''';
+
+Widget _mapApp(
+  FakeTripsApi api, {
+  bool visible = true,
+  FakeCountriesApi? countries,
+  Map<String, List<CountryShape>> shapes = const {},
+}) {
   return ProviderScope(
     overrides: [
       silentMapTilesOverride,
       tripsApiProvider.overrideWithValue(api),
+      countriesApiProvider.overrideWithValue(countries ?? FakeCountriesApi()),
+      countryShapesProvider.overrideWith((ref) => Future.value(shapes)),
     ],
     child: TickerMode(
       enabled: visible,
@@ -382,6 +403,8 @@ void main() {
         overrides: [
           silentMapTilesOverride,
           tripsApiProvider.overrideWithValue(api),
+          countriesApiProvider.overrideWithValue(FakeCountriesApi()),
+          countryShapesProvider.overrideWith((ref) => Future.value(const {})),
         ],
         child: MaterialApp.router(theme: AppTheme.light, routerConfig: router),
       ),
@@ -415,6 +438,141 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
 
     expect(find.text('trip-1'), findsOneWidget);
+  });
+
+  test('map year query accepts 1900-2100', () {
+    expect(mapYearQuery(Uri.parse('/map')), isNull);
+    expect(mapYearQuery(Uri.parse('/map?year=2024')), 2024);
+    expect(mapYearQuery(Uri.parse('/map?year=1899')), isNull);
+    expect(mapYearQuery(Uri.parse('/map?year=2101')), isNull);
+    expect(mapYearQuery(Uri.parse('/map?year=nope')), isNull);
+  });
+
+  testWidgets('shades visited countries and the switch hides the layer', (
+    tester,
+  ) async {
+    final countries = FakeCountriesApi()
+      ..countries = const [
+        VisitedCountry(code: 'PL', name: 'Polska', tripCount: 2),
+        VisitedCountry(code: 'DE', name: 'Niemcy', tripCount: 1),
+      ];
+
+    await tester.pumpWidget(
+      _mapApp(
+        FakeTripsApi(),
+        countries: countries,
+        shapes: countryShapesFromGeoJson(_shapeJson),
+      ),
+    );
+    await _settleMap(tester);
+
+    expect(find.text('Odwiedzone kraje'), findsOneWidget);
+    expect(find.text('2 kraje · wszystkie lata'), findsOneWidget);
+    expect(countries.lastYear, isNull);
+
+    final layer = tester.widget<PolygonLayer<Object>>(
+      find.byKey(visitedCountriesLayerKey),
+    );
+    expect(layer.polygons, hasLength(2));
+    expect(layer.polygons.first.color, AppColors.visitedCountry);
+    expect(layer.polygons.first.borderColor, AppColors.primary);
+    expect(
+      layer.polygons.any(
+        (polygon) => polygon.boundingBox.contains(const LatLng(52.0, 19.0)),
+      ),
+      isTrue,
+    );
+    expect(
+      layer.polygons.any(
+        (polygon) => polygon.boundingBox.contains(const LatLng(52.5, 13.4)),
+      ),
+      isTrue,
+    );
+
+    await tester.tap(find.byKey(visitedCountriesSwitchKey));
+    await tester.pump();
+    expect(find.byKey(visitedCountriesLayerKey), findsNothing);
+    expect(find.text('2 kraje · wszystkie lata'), findsOneWidget);
+
+    await tester.tap(find.byKey(visitedCountriesSwitchKey));
+    await tester.pump();
+    expect(find.byKey(visitedCountriesLayerKey), findsOneWidget);
+  });
+
+  testWidgets('a year from statistics shades only that year', (tester) async {
+    final countries = FakeCountriesApi()
+      ..byYear = {
+        2024: const [VisitedCountry(code: 'DE', name: 'Niemcy', tripCount: 1)],
+      };
+
+    final router = GoRouter(
+      initialLocation: '/map?year=2024',
+      routes: [
+        GoRoute(
+          path: '/map',
+          builder: (_, state) => MapScreen(year: mapYearQuery(state.uri)),
+        ),
+      ],
+    );
+    addTearDown(router.dispose);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          silentMapTilesOverride,
+          tripsApiProvider.overrideWithValue(FakeTripsApi()),
+          countriesApiProvider.overrideWithValue(countries),
+          countryShapesProvider.overrideWith(
+            (ref) => Future.value(countryShapesFromGeoJson(_shapeJson)),
+          ),
+        ],
+        child: MaterialApp.router(theme: AppTheme.light, routerConfig: router),
+      ),
+    );
+    await _settleMap(tester);
+
+    expect(countries.lastYear, 2024);
+    expect(find.text('1 kraj · 2024'), findsOneWidget);
+    final layer = tester.widget<PolygonLayer<Object>>(
+      find.byKey(visitedCountriesLayerKey),
+    );
+    expect(
+      layer.polygons.any(
+        (polygon) => polygon.boundingBox.contains(const LatLng(52.5, 13.4)),
+      ),
+      isTrue,
+    );
+    expect(
+      layer.polygons.any(
+        (polygon) => polygon.boundingBox.contains(const LatLng(52.2, 21.0)),
+      ),
+      isFalse,
+    );
+  });
+
+  testWidgets('a failed country load keeps the routes', (tester) async {
+    final api = FakeTripsApi()..mapTrips = [_onMap(_trip)];
+    final countries = FakeCountriesApi()
+      ..error = const ApiException('Brak sieci.');
+
+    await tester.pumpWidget(_mapApp(api, countries: countries));
+    await _settleMap(tester);
+
+    expect(find.byType(ErrorView), findsNothing);
+    expect(find.text('Brak sieci.'), findsOneWidget);
+    expect(
+      tester
+          .widget<PolylineLayer<int>>(find.byType(PolylineLayer<int>))
+          .polylines,
+      hasLength(4),
+    );
+    expect(find.byKey(visitedCountriesLayerKey), findsOneWidget);
+    expect(
+      tester
+          .widget<PolygonLayer<Object>>(find.byKey(visitedCountriesLayerKey))
+          .polygons,
+      isEmpty,
+    );
   });
 }
 
