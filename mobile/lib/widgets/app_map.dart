@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -18,6 +20,15 @@ final osmAttributionUri = Uri.https('www.openstreetmap.org', '/copyright');
 const appMapDefaultCenter = LatLng(52.069167, 19.480556);
 
 const appMapDefaultZoom = 6.0;
+
+/// Zoom at which the Mercator world is just taller than [height].
+/// Further out, the map background shows above and below the tiles.
+double mapZoomThatFillsHeight(double height) {
+  if (height <= 256) {
+    return 0;
+  }
+  return math.log(height / 256) / math.ln2 + 0.02;
+}
 
 /// Camera zoom cap. Native OSM tiles stop earlier and are stretched past that
 /// so a close zoom does not request a new z17 grid on every pan.
@@ -57,6 +68,8 @@ class AppMap extends ConsumerStatefulWidget {
     this.children = const [],
     this.initialCenter = appMapDefaultCenter,
     this.initialZoom = appMapDefaultZoom,
+    this.minZoom = 3,
+    this.cameraConstraint = const CameraConstraint.unconstrained(),
     this.initialCameraFit,
     this.tileProvider,
     this.onMapReady,
@@ -69,6 +82,12 @@ class AppMap extends ConsumerStatefulWidget {
   final List<Widget> children;
   final LatLng initialCenter;
   final double initialZoom;
+
+  /// Lowest zoom the user (and [CameraFit]) can reach. The global map uses 0
+  /// and [cameraConstraint] so a pinch cannot leave empty bands above and
+  /// below the tiles.
+  final double minZoom;
+  final CameraConstraint cameraConstraint;
   final CameraFit? initialCameraFit;
   final TileProvider? tileProvider;
   final VoidCallback? onMapReady;
@@ -100,8 +119,9 @@ class _AppMapState extends ConsumerState<AppMap> {
         initialCenter: widget.initialCenter,
         initialZoom: widget.initialZoom,
         initialCameraFit: widget.initialCameraFit,
-        minZoom: 3,
+        minZoom: widget.minZoom,
         maxZoom: appMapMaxZoom,
+        cameraConstraint: widget.cameraConstraint,
         backgroundColor: AppColors.surfaceVariant,
         interactionOptions: const InteractionOptions(
           flags:
@@ -196,6 +216,7 @@ class _OsmAttribution extends StatelessWidget {
 CameraFit fitMapToBounds(
   Iterable<LatLng> points, {
   EdgeInsets padding = const EdgeInsets.all(48),
+  double minZoom = 0,
   double maxZoom = 16,
 }) {
   final list = points.toList();
@@ -215,6 +236,7 @@ CameraFit fitMapToBounds(
   return CameraFit.coordinates(
     coordinates: list,
     padding: padding,
+    minZoom: minZoom,
     maxZoom: maxZoom,
   );
 }

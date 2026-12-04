@@ -9,8 +9,11 @@ class FakeTripsApi extends TripsApi {
   FakeTripsApi([this.trips = const []]) : super(ApiClient(Dio()));
 
   List<TripSummary> trips;
+  List<TripOnMap> mapTrips = const [];
   int lists = 0;
+  int maps = 0;
   ApiException? listError;
+  ApiException? mapError;
   TripDetails? details;
   List<TripDetails> detailsById = const [];
   ApiException? detailsError;
@@ -28,6 +31,15 @@ class FakeTripsApi extends TripsApi {
       throw listError!;
     }
     return List.of(trips);
+  }
+
+  @override
+  Future<List<TripOnMap>> listMapTrips() async {
+    maps++;
+    if (mapError != null) {
+      throw mapError!;
+    }
+    return List.of(mapTrips);
   }
 
   @override
