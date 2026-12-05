@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -76,6 +77,7 @@ void main() {
     expect(find.text('8'), findsNWidgets(2));
     expect(find.text('krajów'), findsOneWidget);
     expect(find.text('Dystans wg transportu'), findsOneWidget);
+    expect(find.byType(PieChart), findsOneWidget);
     expect(find.text('Samolot'), findsOneWidget);
     expect(find.text('9 043 km · 77,8%'), findsOneWidget);
     expect(find.text('Odwiedzone kraje'), findsOneWidget);
