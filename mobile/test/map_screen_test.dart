@@ -550,6 +550,80 @@ void main() {
     );
   });
 
+  testWidgets('a year draws only trips started that year', (tester) async {
+    final trips = FakeTripsApi()
+      ..mapTrips = [
+        _onMap(_trip),
+        TripOnMap(
+          id: 3,
+          title: 'Warszawa — Kijów',
+          startDate: DateTime(2024, 6, 1),
+          waypoints: const [
+            Place(
+              placeName: 'Warszawa',
+              latitude: 52.23,
+              longitude: 21.01,
+              countryName: 'Polska',
+              countryCode: 'PL',
+            ),
+            Place(
+              placeName: 'Kijów',
+              latitude: 50.45,
+              longitude: 30.52,
+              countryName: 'Ukraina',
+              countryCode: 'UA',
+            ),
+          ],
+          legs: const [TripLeg(mode: TransportMode.train, distanceKm: 800)],
+        ),
+      ];
+    final countries = FakeCountriesApi()
+      ..countries = const [
+        VisitedCountry(code: 'PL', name: 'Polska', tripCount: 2),
+        VisitedCountry(code: 'DE', name: 'Niemcy', tripCount: 1),
+      ]
+      ..byYear[2024] = const [
+        VisitedCountry(code: 'PL', name: 'Polska', tripCount: 1),
+        VisitedCountry(code: 'UA', name: 'Ukraina', tripCount: 1),
+      ];
+    final router = GoRouter(
+      initialLocation: '/map?year=2024',
+      routes: [
+        GoRoute(
+          path: '/map',
+          builder: (_, state) => MapScreen(year: mapYearQuery(state.uri)),
+        ),
+      ],
+    );
+    addTearDown(router.dispose);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          silentMapTilesOverride,
+          tripsApiProvider.overrideWithValue(trips),
+          countriesApiProvider.overrideWithValue(countries),
+          countryShapesProvider.overrideWith((ref) => Future.value(const {})),
+        ],
+        child: MaterialApp.router(theme: AppTheme.light, routerConfig: router),
+      ),
+    );
+    await _settleMap(tester);
+
+    expect(find.text('2 kraje · 2024'), findsOneWidget);
+    expect(_circleCount(tester), 2);
+    expect(find.text('Wyczyść filtry'), findsOneWidget);
+
+    await tester.tap(find.byKey(mapClearFiltersKey));
+    await _settleMap(tester);
+
+    expect(find.text('Wyczyść filtry'), findsNothing);
+    expect(find.text('2 kraje · wszystkie lata'), findsOneWidget);
+    expect(countries.lastYear, isNull);
+    expect(_circleCount(tester), 7);
+    expect(router.state.uri.toString(), '/map');
+  });
+
   testWidgets('a failed country load keeps the routes', (tester) async {
     final api = FakeTripsApi()..mapTrips = [_onMap(_trip)];
     final countries = FakeCountriesApi()
@@ -574,6 +648,13 @@ void main() {
       isEmpty,
     );
   });
+}
+
+int _circleCount(WidgetTester tester) {
+  return tester
+      .widget<CircleLayer<Object>>(find.byType(CircleLayer<Object>))
+      .circles
+      .length;
 }
 
 Future<void> _tapMap(WidgetTester tester, LatLng point) async {
