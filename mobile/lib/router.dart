@@ -6,7 +6,9 @@ import 'package:travel_app/screens/map_screen.dart';
 import 'package:travel_app/screens/main_shell.dart';
 import 'package:travel_app/screens/place_search_screen.dart';
 import 'package:travel_app/screens/profile_screen.dart';
+import 'package:travel_app/screens/public_profile_screen.dart';
 import 'package:travel_app/screens/statistics_screen.dart';
+import 'package:travel_app/screens/travelers_screen.dart';
 import 'package:travel_app/screens/register_screen.dart';
 import 'package:travel_app/screens/t014_test_screen.dart';
 import 'package:travel_app/screens/trip_details_screen.dart';
@@ -57,6 +59,42 @@ final goRouterProvider = Provider<GoRouter>((ref) {
         path: '/place-search',
         parentNavigatorKey: rootKey,
         builder: (context, state) => const PlaceSearchScreen(),
+      ),
+      GoRoute(
+        path: '/travelers',
+        parentNavigatorKey: rootKey,
+        builder: (context, state) => const TravelersScreen(),
+        routes: [
+          GoRoute(
+            path: ':userId',
+            parentNavigatorKey: rootKey,
+            builder: (context, state) {
+              final id = int.tryParse(state.pathParameters['userId'] ?? '');
+              return PublicProfileScreen(userId: id);
+            },
+            routes: [
+              GoRoute(
+                path: 'trips/:tripId',
+                parentNavigatorKey: rootKey,
+                builder: (context, state) {
+                  final userId = int.tryParse(
+                    state.pathParameters['userId'] ?? '',
+                  );
+                  final tripId = int.tryParse(
+                    state.pathParameters['tripId'] ?? '',
+                  );
+                  final name = state.extra;
+                  return TripDetailsScreen(
+                    tripId: tripId,
+                    travelerId: userId,
+                    travelerName: name is String ? name : null,
+                    publicTrip: true,
+                  );
+                },
+              ),
+            ],
+          ),
+        ],
       ),
       StatefulShellRoute.indexedStack(
         builder: (context, state, shell) => MainShell(shell: shell),
