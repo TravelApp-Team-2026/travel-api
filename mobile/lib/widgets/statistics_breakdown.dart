@@ -1,5 +1,4 @@
-import 'dart:math' as math;
-
+import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:travel_app/services/countries_api.dart';
 import 'package:travel_app/services/statistics_api.dart';
@@ -8,6 +7,12 @@ import 'package:travel_app/theme/app_colors.dart';
 import 'package:travel_app/theme/transport_mode.dart';
 
 const statisticsDistanceChartKey = Key('statistics-distance-chart');
+
+/// Mockup ring is radius 48 and stroke 22, so the outer edge is 59.
+/// One pixel stays inside the 118 box so the stroke is not clipped.
+const _chartBox = 118.0;
+const _holeRadius = 36.0;
+const _ringWidth = 21.0;
 
 /// Legend order from `docs/mockups/statistics.svg`.
 const statisticsChartModes = [
@@ -24,7 +29,7 @@ String statisticsModeShare(double km, double totalKm) {
   return '${formatDistanceKm(km)} · $text%';
 }
 
-/// Donut of distance by transport mode, from `docs/mockups/statistics.svg`.
+/// Pie of distance by transport mode. Colors are the T-014 mode colors.
 class StatisticsDistanceChart extends StatelessWidget {
   const StatisticsDistanceChart({super.key, required this.stats});
 
@@ -54,38 +59,64 @@ class StatisticsDistanceChart extends StatelessWidget {
               children: [
                 SizedBox(
                   key: statisticsDistanceChartKey,
-                  width: 118,
-                  height: 118,
-                  child: CustomPaint(
-                    painter: _DonutPainter(
-                      totalKm: total,
-                      parts: [
-                        for (final mode in statisticsChartModes)
-                          (
-                            mode: mode,
-                            km: stats.distanceByTransportMode[mode] ?? 0,
-                          ),
-                      ],
-                    ),
-                    child: Center(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            number,
-                            style: theme.textTheme.titleSmall?.copyWith(
-                              color: colors.onSurface,
-                            ),
-                          ),
-                          Text(
-                            'km łącznie',
-                            style: theme.textTheme.labelSmall?.copyWith(
-                              color: colors.onSurfaceVariant,
-                            ),
-                          ),
-                        ],
+                  width: _chartBox,
+                  height: _chartBox,
+                  child: Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      PieChart(
+                        PieChartData(
+                          startDegreeOffset: -90,
+                          sectionsSpace: 0,
+                          centerSpaceRadius: _holeRadius,
+                          pieTouchData: PieTouchData(enabled: false),
+                          sections: [
+                            for (final mode in statisticsChartModes)
+                              if ((stats.distanceByTransportMode[mode] ?? 0) >
+                                  0)
+                                PieChartSectionData(
+                                  value:
+                                      stats.distanceByTransportMode[mode] ?? 0,
+                                  color: mode.color,
+                                  radius: _ringWidth,
+                                  showTitle: false,
+                                ),
+                            if (total <= 0)
+                              PieChartSectionData(
+                                value: 1,
+                                color: AppColors.border,
+                                radius: _ringWidth,
+                                showTitle: false,
+                              ),
+                          ],
+                        ),
                       ),
-                    ),
+                      SizedBox(
+                        width: _holeRadius * 2 - 8,
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                number,
+                                style: theme.textTheme.titleSmall?.copyWith(
+                                  fontSize: 17,
+                                  fontWeight: FontWeight.w700,
+                                  color: colors.onSurface,
+                                ),
+                              ),
+                            ),
+                            Text(
+                              'km łącznie',
+                              style: theme.textTheme.labelSmall?.copyWith(
+                                color: colors.onSurfaceVariant,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
                   ),
                 ),
                 const SizedBox(width: 8),
@@ -155,50 +186,6 @@ class _ModeRow extends StatelessWidget {
         ],
       ),
     );
-  }
-}
-
-class _DonutPainter extends CustomPainter {
-  const _DonutPainter({required this.totalKm, required this.parts});
-
-  final double totalKm;
-  final List<({TransportMode mode, double km})> parts;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final center = Offset(size.width / 2, size.height / 2);
-    const radius = 37.0;
-    final paint = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 16;
-
-    if (totalKm <= 0) {
-      paint.color = AppColors.border;
-      canvas.drawCircle(center, radius, paint);
-      return;
-    }
-
-    var start = -math.pi / 2;
-    for (final part in parts) {
-      if (part.km <= 0) {
-        continue;
-      }
-      paint.color = part.mode.color;
-      final sweep = part.km / totalKm * math.pi * 2;
-      canvas.drawArc(
-        Rect.fromCircle(center: center, radius: radius),
-        start,
-        sweep,
-        false,
-        paint,
-      );
-      start += sweep;
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant _DonutPainter oldDelegate) {
-    return oldDelegate.totalKm != totalKm || oldDelegate.parts != parts;
   }
 }
 
