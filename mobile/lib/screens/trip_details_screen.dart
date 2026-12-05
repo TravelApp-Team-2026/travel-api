@@ -7,7 +7,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:travel_app/services/api_exception.dart';
+import 'package:travel_app/services/community_api.dart';
 import 'package:travel_app/services/trips_api.dart';
+import 'package:travel_app/widgets/traveler_avatar.dart';
 import 'package:travel_app/theme/app_colors.dart';
 import 'package:travel_app/theme/app_palette.dart';
 import 'package:travel_app/theme/transport_mode.dart';
@@ -23,9 +25,24 @@ const _tripSheetExpanded = 0.55;
 const _tripSheetHandleBar = 40.0;
 
 class TripDetailsScreen extends ConsumerStatefulWidget {
-  const TripDetailsScreen({super.key, required this.tripId});
+  const TripDetailsScreen({
+    super.key,
+    required this.tripId,
+    this.travelerId,
+    this.travelerName,
+    this.publicTrip = false,
+  });
 
   final int? tripId;
+
+  /// Set together with [publicTrip]. The trip is loaded from the community API.
+  final int? travelerId;
+
+  /// Shown next to the dates when this is someone else's trip.
+  final String? travelerName;
+
+  /// Read-only map from T-033: no edit and no delete.
+  final bool publicTrip;
 
   @override
   ConsumerState<TripDetailsScreen> createState() => _TripDetailsScreenState();
@@ -79,7 +96,16 @@ class _TripDetailsScreenState extends ConsumerState<TripDetailsScreen> {
       _deleteError = null;
     });
     try {
-      final trip = await ref.read(tripsApiProvider).getTrip(id);
+      final travelerId = widget.travelerId;
+      final TripDetails trip;
+      if (widget.publicTrip) {
+        if (travelerId == null) {
+          throw const ApiException('Nie znaleziono użytkownika.');
+        }
+        trip = await ref.read(communityApiProvider).trip(travelerId, id);
+      } else {
+        trip = await ref.read(tripsApiProvider).getTrip(id);
+      }
       if (!mounted || request != _request) {
         return;
       }
@@ -106,6 +132,19 @@ class _TripDetailsScreenState extends ConsumerState<TripDetailsScreen> {
         }
       });
     }
+  }
+
+  void _close() {
+    if (context.canPop()) {
+      context.pop();
+      return;
+    }
+    final travelerId = widget.travelerId;
+    context.go(
+      widget.publicTrip && travelerId != null
+          ? '/travelers/$travelerId'
+          : '/trips',
+    );
   }
 
   Future<void> _edit() async {
@@ -297,7 +336,7 @@ class _TripDetailsScreenState extends ConsumerState<TripDetailsScreen> {
             : AppBar(
                 leading: IconButton(
                   icon: const Icon(Icons.arrow_back),
-                  onPressed: _deleting ? null : () => context.pop(),
+                  onPressed: _deleting ? null : _close,
                 ),
               ),
         body: switch (_status) {
@@ -431,28 +470,30 @@ class _TripDetailsScreenState extends ConsumerState<TripDetailsScreen> {
           left: 16,
           child: _MapRoundButton(
             icon: Icons.arrow_back,
-            onPressed: _deleting ? null : () => context.pop(),
+            onPressed: _deleting ? null : _close,
           ),
         ),
-        Positioned(
-          top: top + 8,
-          right: 68,
-          child: _MapRoundButton(
-            key: const Key('edit-trip'),
-            icon: Icons.edit_outlined,
-            onPressed: _deleting ? null : () => unawaited(_edit()),
+        if (!widget.publicTrip) ...[
+          Positioned(
+            top: top + 8,
+            right: 68,
+            child: _MapRoundButton(
+              key: const Key('edit-trip'),
+              icon: Icons.edit_outlined,
+              onPressed: _deleting ? null : () => unawaited(_edit()),
+            ),
           ),
-        ),
-        Positioned(
-          top: top + 8,
-          right: 16,
-          child: _MapRoundButton(
-            key: const Key('delete-trip'),
-            icon: Icons.delete_outline,
-            color: context.palette.danger,
-            onPressed: _deleting ? null : () => unawaited(_delete()),
+          Positioned(
+            top: top + 8,
+            right: 16,
+            child: _MapRoundButton(
+              key: const Key('delete-trip'),
+              icon: Icons.delete_outline,
+              color: context.palette.danger,
+              onPressed: _deleting ? null : () => unawaited(_delete()),
+            ),
           ),
-        ),
+        ],
       ],
     );
   }
@@ -502,14 +543,35 @@ class _TripDetailsScreenState extends ConsumerState<TripDetailsScreen> {
                 color: colors.onSurfaceVariant,
               ),
               const SizedBox(width: 8),
-              Expanded(
+              Flexible(
                 child: Text(
                   formatTripDateRange(trip.startDate, trip.endDate),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: colors.onSurfaceVariant,
                   ),
                 ),
               ),
+              if (widget.travelerName != null) ...[
+                const Spacer(),
+                TravelerAvatar(
+                  name: widget.travelerName!,
+                  size: 22,
+                  filled: true,
+                ),
+                const SizedBox(width: 6),
+                Flexible(
+                  child: Text(
+                    widget.travelerName!,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.labelLarge?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ],
             ],
           ),
           if (description != null && description.isNotEmpty) ...[

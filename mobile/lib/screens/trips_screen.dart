@@ -104,7 +104,11 @@ class _TripsScreenState extends ConsumerState<TripsScreen> {
           children: [
             Padding(
               padding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
-              child: _Header(status: _status, trips: _trips),
+              child: _Header(
+                status: _status,
+                trips: _trips,
+                onTravelers: () => context.push('/travelers'),
+              ),
             ),
             const SizedBox(height: 12),
             Expanded(child: _body()),
@@ -221,11 +225,18 @@ class _Refreshable extends StatelessWidget {
   }
 }
 
+const openTravelersKey = Key('open-travelers');
+
 class _Header extends StatelessWidget {
-  const _Header({required this.status, required this.trips});
+  const _Header({
+    required this.status,
+    required this.trips,
+    required this.onTravelers,
+  });
 
   final _Status status;
   final List<TripSummary> trips;
+  final VoidCallback onTravelers;
 
   @override
   Widget build(BuildContext context) {
@@ -240,19 +251,43 @@ class _Header extends StatelessWidget {
       ),
     };
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
       children: [
-        Text('Moje podróże', style: theme.textTheme.headlineMedium),
-        if (subtitle.isNotEmpty) ...[
-          const SizedBox(height: 4),
-          Text(
-            subtitle,
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: colors.onSurfaceVariant,
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Moje podróże', style: theme.textTheme.headlineMedium),
+              if (subtitle.isNotEmpty) ...[
+                const SizedBox(height: 4),
+                Text(
+                  subtitle,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: colors.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+        const SizedBox(width: 12),
+        Material(
+          color: colors.surface,
+          shape: CircleBorder(
+            side: BorderSide(color: colors.outline, width: 1.5),
+          ),
+          child: InkWell(
+            key: openTravelersKey,
+            customBorder: const CircleBorder(),
+            onTap: onTravelers,
+            child: const SizedBox(
+              width: 40,
+              height: 40,
+              child: Icon(Icons.people_outline, size: 22),
             ),
           ),
-        ],
+        ),
       ],
     );
   }
