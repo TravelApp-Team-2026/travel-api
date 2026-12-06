@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:travel_app/main.dart';
+import 'package:travel_app/services/auth_session.dart';
 import 'package:travel_app/services/countries_api.dart';
 import 'package:travel_app/services/map_trips_cache.dart';
 import 'package:travel_app/services/place_search_api.dart';
@@ -62,6 +63,35 @@ void main() {
     cache.invalidate();
     await cache.load();
     expect(api.maps, 4);
+  });
+
+  test('signing out drops the cached routes', () async {
+    final api = FakeTripsApi()..mapTrips = [trip];
+    final container = ProviderContainer(
+      overrides: [
+        tripsApiProvider.overrideWithValue(api),
+        tokenStorageProvider.overrideWithValue(MemoryTokenStorage('jwt')),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    container.read(authSessionProvider);
+    await Future<void>.delayed(Duration.zero);
+    expect(container.read(authSessionProvider), AuthStatus.signedIn);
+
+    final signedIn = container.read(mapTripsCacheProvider);
+    await signedIn.load();
+    expect(api.maps, 1);
+
+    await container.read(authSessionProvider.notifier).signOut();
+    final signedOut = container.read(mapTripsCacheProvider);
+    expect(identical(signedIn, signedOut), isFalse);
+
+    container.read(authSessionProvider.notifier).markSignedIn();
+    final nextAccount = container.read(mapTripsCacheProvider);
+    expect(identical(signedOut, nextAccount), isFalse);
+    await nextAccount.load();
+    expect(api.maps, 2);
   });
 
   test('two callers share the request that is already running', () async {

@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:travel_app/services/auth_session.dart';
 import 'package:travel_app/services/trips_api.dart';
 
 /// How long the trips list and the map tab share one `GET /api/v1/trips/map`.
@@ -68,5 +69,6 @@ class MapTripsCache {
 }
 
 final mapTripsCacheProvider = Provider<MapTripsCache>((ref) {
+  ref.watch(authSessionProvider);
   return MapTripsCache(ref.watch(tripsApiProvider));
 });
