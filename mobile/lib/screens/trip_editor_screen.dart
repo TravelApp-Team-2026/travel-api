@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:travel_app/services/api_exception.dart';
+import 'package:travel_app/services/map_trips_cache.dart';
 import 'package:travel_app/services/place_search_api.dart';
 import 'package:travel_app/services/trips_api.dart';
 import 'package:travel_app/theme/app_colors.dart';
@@ -202,7 +203,11 @@ class _TripEditorScreenState extends ConsumerState<TripEditorScreen> {
   }
 
   Future<void> _pickEnd() async {
-    final picked = await _pickDate(_end ?? _start ?? DateTime.now());
+    final first = _day(_start) ?? DateTime(1900);
+    final picked = await _pickDate(
+      _day(_end) ?? _day(_start) ?? DateTime.now(),
+      firstDate: first,
+    );
     if (picked == null) {
       return;
     }
@@ -212,13 +217,29 @@ class _TripEditorScreenState extends ConsumerState<TripEditorScreen> {
     });
   }
 
-  Future<DateTime?> _pickDate(DateTime initial) {
+  Future<DateTime?> _pickDate(DateTime initial, {DateTime? firstDate}) {
+    final first = firstDate ?? DateTime(1900);
+    final last = DateTime(2100);
+    var shown = _day(initial)!;
+    if (shown.isBefore(first)) {
+      shown = first;
+    }
+    if (shown.isAfter(last)) {
+      shown = last;
+    }
     return showDatePicker(
       context: context,
-      initialDate: initial,
-      firstDate: DateTime(1900),
-      lastDate: DateTime(2100),
+      initialDate: shown,
+      firstDate: first,
+      lastDate: last,
     );
+  }
+
+  DateTime? _day(DateTime? value) {
+    if (value == null) {
+      return null;
+    }
+    return DateTime(value.year, value.month, value.day);
   }
 
   bool _validate() {
@@ -293,6 +314,7 @@ class _TripEditorScreenState extends ConsumerState<TripEditorScreen> {
       } else {
         await api.updateTrip(id, _draft());
       }
+      ref.read(mapTripsCacheProvider).invalidate();
       if (!mounted) {
         return;
       }

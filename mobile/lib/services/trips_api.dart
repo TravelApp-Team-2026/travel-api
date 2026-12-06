@@ -332,22 +332,7 @@ class TripsApi {
   /// Every trip with stops and leg geometry, one response (T-034).
   Future<List<TripOnMap>> listMapTrips() async {
     final response = await _client.get<dynamic>('/api/v1/trips/map');
-    final data = response.data;
-    if (data is! List) {
-      throw const ApiException('Serwer zwrócił nieprawidłową listę podróży.');
-    }
-    final trips = <TripOnMap>[];
-    for (final item in data) {
-      try {
-        trips.add(TripOnMap.fromJson(item));
-      } on ApiException {
-        // One broken trip must not wipe the rest of the map.
-      }
-    }
-    if (data.isNotEmpty && trips.isEmpty) {
-      throw const ApiException('Serwer zwrócił nieprawidłową listę podróży.');
-    }
-    return trips;
+    return parseTripMapList(response.data);
   }
 
   Future<TripDetails> getTrip(int id) async {
@@ -381,6 +366,26 @@ class TripsApi {
 final tripsApiProvider = Provider<TripsApi>(
   (ref) => TripsApi(ref.watch(apiClientProvider)),
 );
+
+/// `GET /api/v1/trips/map`. One broken trip
+/// is skipped; a list that is entirely unreadable is an error.
+List<TripOnMap> parseTripMapList(Object? data) {
+  if (data is! List) {
+    throw const ApiException('Serwer zwrócił nieprawidłową listę podróży.');
+  }
+  final trips = <TripOnMap>[];
+  for (final item in data) {
+    try {
+      trips.add(TripOnMap.fromJson(item));
+    } on ApiException {
+      // One broken trip must not wipe the rest of the map.
+    }
+  }
+  if (data.isNotEmpty && trips.isEmpty) {
+    throw const ApiException('Serwer zwrócił nieprawidłową listę podróży.');
+  }
+  return trips;
+}
 
 String formatTripDay(DateTime date) => _dayMonthYear(date);
 

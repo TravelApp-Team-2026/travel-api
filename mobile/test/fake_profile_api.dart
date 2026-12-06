@@ -8,13 +8,21 @@ class FakeProfileApi extends ProfileApi {
 
   UserProfile profile;
   int updates = 0;
+  int reads = 0;
   String? displayName;
   String? bio;
   bool? isPublic;
   ApiException? updateError;
+  ApiException? loadError;
 
   @override
-  Future<UserProfile> getProfile() async => profile;
+  Future<UserProfile> getProfile() async {
+    reads++;
+    if (loadError != null) {
+      throw loadError!;
+    }
+    return profile;
+  }
 
   @override
   Future<UserProfile> updateProfile({

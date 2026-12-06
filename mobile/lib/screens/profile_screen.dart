@@ -6,6 +6,7 @@ import 'package:travel_app/services/api_exception.dart';
 import 'package:travel_app/services/auth_session.dart';
 import 'package:travel_app/services/profile_api.dart';
 import 'package:travel_app/services/profile_edit_guard.dart';
+import 'package:travel_app/services/statistics_api.dart';
 import 'package:travel_app/theme/app_colors.dart';
 import 'package:travel_app/theme/app_palette.dart';
 import 'package:travel_app/widgets/app_button.dart';
@@ -26,11 +27,13 @@ enum _Status { loading, ready, error }
 
 class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   final _formKey = GlobalKey<FormState>();
+  final _messengerKey = GlobalKey<ScaffoldMessengerState>();
   final _name = TextEditingController();
   final _bio = TextEditingController();
   final _email = TextEditingController();
 
   var _status = _Status.loading;
+  var _visible = false;
   var _saving = false;
   var _public = false;
   var _savedPublic = false;
@@ -38,6 +41,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   String _savedName = '';
   String _savedBio = '';
   String? _loadError;
+  TravelStatistics? _statistics;
   String? _nameError;
   String? _bioError;
   String? _formError;
@@ -46,14 +50,36 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       _status == _Status.ready &&
       (_name.text.trim() != _savedName || _bio.text.trim() != _savedBio);
 
-  bool get _fieldsDirty => _textDirty || (_status == _Status.ready && _public != _savedPublic);
+  bool get _fieldsDirty =>
+      _textDirty || (_status == _Status.ready && _public != _savedPublic);
 
   @override
   void initState() {
     super.initState();
     _name.addListener(_onDraftChanged);
     _bio.addListener(_onDraftChanged);
-    unawaited(_load());
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final visible = TickerMode.valuesOf(context).enabled;
+    if (visible == _visible) {
+      return;
+    }
+    _visible = visible;
+    if (!visible) {
+      return;
+    }
+    final refresh = _status == _Status.ready;
+    // The shell flips TickerMode while the tree is locked.
+    unawaited(
+      Future<void>.microtask(() {
+        if (mounted && _visible && !_fieldsDirty) {
+          return _load(fromRefresh: refresh);
+        }
+      }),
+    );
   }
 
   @override
@@ -74,10 +100,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   }
 
   void _syncGuard() {
-    ref.read(profileEditGuardProvider.notifier).update(
-      dirty: _textDirty,
-      discard: _discardEdits,
-    );
+    ref
+        .read(profileEditGuardProvider.notifier)
+        .update(dirty: _textDirty, discard: _discardEdits);
   }
 
   void _discardEdits() {
@@ -90,28 +115,58 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     _syncGuard();
   }
 
-  Future<void> _load() async {
+  Future<void> _load({bool fromRefresh = false}) async {
     final request = ++_request;
-    setState(() {
-      _status = _Status.loading;
-      _loadError = null;
-    });
+    if (!fromRefresh) {
+      setState(() {
+        _status = _Status.loading;
+        _loadError = null;
+      });
+    }
     try {
-      final profile = await ref.read(profileApiProvider).getProfile();
+      final results = await Future.wait([
+        ref.read(profileApiProvider).getProfile(),
+        _travelSummary(),
+      ]);
       if (!mounted || request != _request) {
         return;
       }
-      _apply(profile);
+      _apply(results[0] as UserProfile);
+      _statistics = results[1] as TravelStatistics?;
       setState(() => _status = _Status.ready);
       _syncGuard();
     } on ApiException catch (error) {
       if (!mounted || request != _request) {
         return;
       }
+      if (fromRefresh && _status == _Status.ready) {
+        _showMessage(error.message);
+        return;
+      }
       setState(() {
         _status = _Status.error;
         _loadError = error.message;
       });
+    }
+  }
+
+  void _showMessage(String message) {
+    final messenger = _messengerKey.currentState;
+    if (messenger == null) {
+      return;
+    }
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  /// Whole-history counts for the line under the name. A failed statistics
+  /// call leaves the profile usable without that line.
+  Future<TravelStatistics?> _travelSummary() async {
+    try {
+      return await ref.read(statisticsApiProvider).statistics();
+    } on ApiException {
+      return null;
     }
   }
 
@@ -141,11 +196,13 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     setState(() => _saving = true);
     var saved = false;
     try {
-      final profile = await ref.read(profileApiProvider).updateProfile(
-        displayName: _name.text,
-        bio: _bio.text,
-        isPublic: _public,
-      );
+      final profile = await ref
+          .read(profileApiProvider)
+          .updateProfile(
+            displayName: _name.text,
+            bio: _bio.text,
+            isPublic: _public,
+          );
       if (!mounted) {
         return;
       }
@@ -192,19 +249,22 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
 
-    return Scaffold(
-      body: SafeArea(
-        bottom: false,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
-              child: _TitleBlock(theme: theme, colors: colors),
-            ),
-            const SizedBox(height: 20),
-            Expanded(child: _body(theme, colors)),
-          ],
+    return ScaffoldMessenger(
+      key: _messengerKey,
+      child: Scaffold(
+        body: SafeArea(
+          bottom: false,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
+                child: _TitleBlock(theme: theme, colors: colors),
+              ),
+              const SizedBox(height: 20),
+              Expanded(child: _body(theme, colors)),
+            ],
+          ),
         ),
       ),
     );
@@ -221,7 +281,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
               child: ErrorView(
                 title: 'Nie udało się wczytać profilu',
                 message: _loadError ?? 'Spróbuj ponownie.',
-                onRetry: _load,
+                onRetry: () => unawaited(_load()),
               ),
             ),
             Padding(
@@ -243,7 +303,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       child: ListView(
         padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
         children: [
-          _IdentityHeader(name: _name.text),
+          _IdentityHeader(name: _name.text, statistics: _statistics),
           const SizedBox(height: 20),
           AppTextField(
             label: 'Nazwa wyświetlana',
@@ -354,15 +414,17 @@ class _TitleBlock extends StatelessWidget {
 }
 
 class _IdentityHeader extends StatelessWidget {
-  const _IdentityHeader({required this.name});
+  const _IdentityHeader({required this.name, required this.statistics});
 
   final String name;
+  final TravelStatistics? statistics;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final shown = name.trim().isEmpty ? ' ' : name.trim();
+    final stats = statistics;
 
     return Row(
       children: [
@@ -379,7 +441,24 @@ class _IdentityHeader extends StatelessWidget {
         ),
         const SizedBox(width: 16),
         Expanded(
-          child: Text(shown, style: theme.textTheme.titleMedium),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(shown, style: theme.textTheme.titleMedium),
+              if (stats != null) ...[
+                const SizedBox(height: 2),
+                Text(
+                  '${stats.totalTrips} ${statisticsTripsLabel(stats.totalTrips)}'
+                  ' · '
+                  '${stats.visitedCountriesCount} '
+                  '${statisticsCountriesLabel(stats.visitedCountriesCount)}',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: colors.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ],
+          ),
         ),
       ],
     );
@@ -746,10 +825,7 @@ class _DialogButton extends StatelessWidget {
     final style = OutlinedButton.styleFrom(
       foregroundColor: filled ? AppColors.onPrimary : AppColors.text,
       backgroundColor: filled ? color : Colors.transparent,
-      side: BorderSide(
-        color: filled ? color : AppColors.border,
-        width: 1.8,
-      ),
+      side: BorderSide(color: filled ? color : AppColors.border, width: 1.8),
       minimumSize: const Size.fromHeight(48),
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.all(Radius.circular(14)),

@@ -147,66 +147,69 @@ class _AppMapState extends ConsumerState<AppMap> {
           tileProvider: _tileProvider,
         ),
         ...widget.children,
-        const _OsmAttribution(),
+        const OsmAttribution(),
       ],
     );
   }
 }
 
-class _OsmAttribution extends StatelessWidget {
-  const _OsmAttribution();
+/// OSM credit. Required wherever their tiles are shown, including the login banner.
+class OsmAttribution extends StatelessWidget {
+  const OsmAttribution({
+    super.key,
+    this.safeArea = true,
+    this.padding = const EdgeInsets.all(8),
+  });
+
+  /// Full-screen maps sit under the home indicator. A banner at the top does not.
+  final bool safeArea;
+  final EdgeInsets padding;
 
   @override
   Widget build(BuildContext context) {
-    return Align(
-      alignment: Alignment.bottomRight,
-      child: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(8),
-          child: Link(
-            uri: osmAttributionUri,
-            target: LinkTarget.blank,
-            builder: (context, followLink) {
-              return MouseRegion(
-                cursor: SystemMouseCursors.click,
-                child: GestureDetector(
-                  key: const Key('osm-attribution'),
-                  onTap: followLink,
-                  child: Semantics(
-                    link: true,
-                    button: true,
-                    label: osmAttribution,
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: AppColors.surface.withValues(alpha: 0.96),
-                        borderRadius: const BorderRadius.all(
-                          Radius.circular(4),
-                        ),
-                      ),
-                      child: const Padding(
-                        padding: EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 4,
-                        ),
-                        child: Text(
-                          osmAttribution,
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w400,
-                            color: AppColors.text,
-                            decoration: TextDecoration.underline,
-                            decorationColor: AppColors.text,
-                          ),
-                        ),
+    final chip = Padding(
+      padding: padding,
+      child: Link(
+        uri: osmAttributionUri,
+        target: LinkTarget.blank,
+        builder: (context, followLink) {
+          return MouseRegion(
+            cursor: SystemMouseCursors.click,
+            child: GestureDetector(
+              key: const Key('osm-attribution'),
+              onTap: followLink,
+              child: Semantics(
+                link: true,
+                button: true,
+                label: osmAttribution,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: AppColors.surface.withValues(alpha: 0.96),
+                    borderRadius: const BorderRadius.all(Radius.circular(4)),
+                  ),
+                  child: const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    child: Text(
+                      osmAttribution,
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w400,
+                        color: AppColors.text,
+                        decoration: TextDecoration.underline,
+                        decorationColor: AppColors.text,
                       ),
                     ),
                   ),
                 ),
-              );
-            },
-          ),
-        ),
+              ),
+            ),
+          );
+        },
       ),
+    );
+    return Align(
+      alignment: Alignment.bottomRight,
+      child: safeArea ? SafeArea(child: chip) : chip,
     );
   }
 }

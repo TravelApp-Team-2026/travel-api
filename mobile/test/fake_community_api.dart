@@ -17,6 +17,7 @@ class FakeCommunityApi extends CommunityApi {
   List<TripSummary> tripList;
   TripDetails? tripDetails;
   ApiException? error;
+  ApiException? queryError;
   String? lastQuery;
   int? lastUserId;
   int? lastTripId;
@@ -24,10 +25,13 @@ class FakeCommunityApi extends CommunityApi {
   @override
   Future<List<PublicTraveler>> travelers({String? query}) async {
     lastQuery = query;
+    final q = (query ?? '').trim().toLowerCase();
+    if (queryError != null && q.isNotEmpty) {
+      throw queryError!;
+    }
     if (error != null) {
       throw error!;
     }
-    final q = (query ?? '').trim().toLowerCase();
     if (q.isEmpty) {
       return List.of(people);
     }

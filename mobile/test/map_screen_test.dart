@@ -369,6 +369,7 @@ void main() {
     await _settleMap(tester);
 
     expect(find.byType(ErrorView), findsNothing);
+    expect(find.text('Brak sieci.'), findsOneWidget);
     expect(
       tester
           .widget<PolylineLayer<int>>(find.byType(PolylineLayer<int>))

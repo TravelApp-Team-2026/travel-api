@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:travel_app/main.dart';
+import 'package:travel_app/services/api_exception.dart';
 import 'package:travel_app/screens/travelers_screen.dart';
 import 'package:travel_app/screens/trips_screen.dart';
 import 'package:travel_app/services/community_api.dart';
@@ -11,6 +13,7 @@ import 'package:travel_app/services/token_storage.dart';
 import 'package:travel_app/services/trips_api.dart';
 import 'package:travel_app/theme/transport_mode.dart';
 import 'package:travel_app/widgets/app_map.dart';
+import 'package:travel_app/widgets/route_thumbnail.dart';
 
 import 'fake_community_api.dart';
 import 'fake_trips_api.dart';
@@ -99,6 +102,7 @@ void main() {
     expect(find.text('dystans'), findsOneWidget);
     expect(find.text('Majorka z rodziną'), findsOneWidget);
     expect(find.text('6 przystanków'), findsOneWidget);
+    expect(find.byType(RouteThumbnail), findsOneWidget);
     expect(api.lastUserId, 1);
 
     await tester.tap(find.byKey(const Key('public-trip-9')));
@@ -114,6 +118,42 @@ void main() {
     expect(find.text('Majorka z rodziną'), findsWidgets);
     expect(find.text('Anna Nowak'), findsWidgets);
     expect(find.text('Odcinki'), findsOneWidget);
+    expect(
+      GoRouter.of(
+        tester.element(find.byKey(const Key('trip-details-map'))),
+      ).state.uri.queryParameters['name'],
+      'Anna Nowak',
+    );
+  });
+
+  testWidgets('a failed search keeps the list and shows the error', (
+    tester,
+  ) async {
+    final api = _api();
+    await _pump(tester, api);
+
+    await tester.tap(find.byKey(openTravelersKey));
+    await tester.pumpAndSettle();
+    expect(find.text('Anna Nowak'), findsOneWidget);
+
+    api.queryError = const ApiException('Brak sieci.');
+    await tester.enterText(find.byKey(travelersSearchKey), 'piotr');
+    await tester.pump(travelersSearchDelay);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Anna Nowak'), findsOneWidget);
+    expect(find.text('Piotr Wiśniewski'), findsOneWidget);
+    expect(find.byKey(travelersSearchErrorKey), findsOneWidget);
+    expect(find.text('Brak sieci.'), findsOneWidget);
+    expect(find.text('Nie udało się wczytać podróżników'), findsNothing);
+
+    api.queryError = null;
+    await tester.tap(find.text('Spróbuj ponownie'));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(travelersSearchErrorKey), findsNothing);
+    expect(find.text('Piotr Wiśniewski'), findsOneWidget);
+    expect(find.text('Anna Nowak'), findsNothing);
   });
 }
 

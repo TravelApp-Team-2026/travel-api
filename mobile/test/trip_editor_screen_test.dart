@@ -69,6 +69,23 @@ final _mallorca = TripDetails(
 );
 
 void main() {
+  testWidgets('end date cannot be earlier than the start date', (tester) async {
+    await _pumpEditor(
+      tester,
+      trips: FakeTripsApi()..details = _mallorca,
+      tripId: 1,
+    );
+
+    await tester.tap(find.byKey(const Key('trip-pick-end-date')));
+    await tester.pumpAndSettle();
+
+    final calendar = tester.widget<CalendarDatePicker>(
+      find.byType(CalendarDatePicker),
+    );
+    expect(calendar.firstDate, DateTime(2026, 8, 12));
+    expect(calendar.initialDate, DateTime(2026, 8, 19));
+  });
+
   testWidgets('new trip has title, dates and optional description', (
     tester,
   ) async {
