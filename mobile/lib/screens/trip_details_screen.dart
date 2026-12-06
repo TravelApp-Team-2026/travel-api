@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:travel_app/services/api_exception.dart';
+import 'package:travel_app/services/map_trips_cache.dart';
 import 'package:travel_app/services/community_api.dart';
 import 'package:travel_app/services/trips_api.dart';
 import 'package:travel_app/widgets/traveler_avatar.dart';
@@ -177,6 +178,7 @@ class _TripDetailsScreenState extends ConsumerState<TripDetailsScreen> {
     });
     try {
       await ref.read(tripsApiProvider).deleteTrip(trip.id);
+      ref.read(mapTripsCacheProvider).invalidate();
       if (!mounted) {
         return;
       }

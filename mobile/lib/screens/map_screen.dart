@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:travel_app/services/api_exception.dart';
 import 'package:travel_app/services/countries_api.dart';
+import 'package:travel_app/services/map_trips_cache.dart';
 import 'package:travel_app/services/trips_api.dart';
 import 'package:travel_app/theme/app_colors.dart';
 import 'package:travel_app/widgets/app_map.dart';
@@ -81,6 +82,7 @@ class MapScreen extends ConsumerStatefulWidget {
 }
 
 class _MapScreenState extends ConsumerState<MapScreen> {
+  final _messengerKey = GlobalKey<ScaffoldMessengerState>();
   final _controller = MapController();
   var _trips = const <TripOnMap>[];
   var _legs = const <MapLeg>[];
@@ -88,6 +90,7 @@ class _MapScreenState extends ConsumerState<MapScreen> {
   var _fittedStops = <String>{};
   var _mapReady = false;
   var _visible = false;
+  var _opened = false;
   var _routeSyncScheduled = false;
   var _request = 0;
   var _countries = const <VisitedCountry>[];
@@ -112,6 +115,7 @@ class _MapScreenState extends ConsumerState<MapScreen> {
     }
     final filter = ref.read(statisticsYearFilterProvider.notifier);
     if (!filter.explicit && widget.year != null) {
+      _opened = true;
       final year = widget.year;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) {
@@ -121,7 +125,9 @@ class _MapScreenState extends ConsumerState<MapScreen> {
       return;
     }
     _scheduleRouteSync();
-    unawaited(_load());
+    final refresh = _opened;
+    _opened = true;
+    unawaited(_load(refresh: refresh));
     unawaited(_loadCountries());
   }
 
@@ -159,14 +165,16 @@ class _MapScreenState extends ConsumerState<MapScreen> {
     super.dispose();
   }
 
-  Future<void> _load() async {
+  Future<void> _load({bool refresh = false}) async {
     final request = ++_request;
     final year = _filterYear;
     if (_error != null) {
       setState(() => _error = null);
     }
     try {
-      final trips = await ref.read(tripsApiProvider).listMapTrips();
+      final trips = await ref
+          .read(mapTripsCacheProvider)
+          .load(refresh: refresh);
       if (!mounted || request != _request || year != _filterYear) {
         return;
       }
@@ -190,10 +198,21 @@ class _MapScreenState extends ConsumerState<MapScreen> {
         return;
       }
       if (_legs.isNotEmpty) {
+        _showMessage(error.message);
         return;
       }
       setState(() => _error = error.message);
     }
+  }
+
+  void _showMessage(String message) {
+    final messenger = _messengerKey.currentState;
+    if (messenger == null) {
+      return;
+    }
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
   }
 
   Future<void> _loadCountries() async {
@@ -370,7 +389,7 @@ class _MapScreenState extends ConsumerState<MapScreen> {
     }
     await context.push('/trips/${trip.id}');
     if (mounted) {
-      await _load();
+      await _load(refresh: true);
       await _loadCountries();
     }
   }
@@ -394,16 +413,21 @@ class _MapScreenState extends ConsumerState<MapScreen> {
     });
     final year = ref.watch(statisticsYearFilterProvider);
     final selected = _selected;
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final height = constraints.maxHeight;
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted) {
-            _clampZoomToFill(height);
-          }
-        });
-        return _stack(selected, year);
-      },
+    return ScaffoldMessenger(
+      key: _messengerKey,
+      child: Scaffold(
+        body: LayoutBuilder(
+          builder: (context, constraints) {
+            final height = constraints.maxHeight;
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (mounted) {
+                _clampZoomToFill(height);
+              }
+            });
+            return _stack(selected, year);
+          },
+        ),
+      ),
     );
   }
 

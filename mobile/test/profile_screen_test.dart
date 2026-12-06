@@ -5,11 +5,14 @@ import 'package:travel_app/main.dart';
 import 'package:travel_app/screens/profile_screen.dart';
 import 'package:travel_app/services/api_exception.dart';
 import 'package:travel_app/services/profile_api.dart';
+import 'package:travel_app/services/statistics_api.dart';
 import 'package:travel_app/services/token_storage.dart';
 import 'package:travel_app/services/trips_api.dart';
 import 'package:travel_app/theme/app_theme.dart';
+import 'package:travel_app/theme/transport_mode.dart';
 
 import 'fake_profile_api.dart';
+import 'fake_statistics_api.dart';
 import 'fake_trips_api.dart';
 import 'memory_token_storage.dart';
 import 'silent_map_tile_provider.dart';
@@ -27,12 +30,32 @@ void main() {
     tester,
   ) async {
     final api = FakeProfileApi(profile);
-    await _pumpProfile(tester, api);
+    await _pumpProfile(
+      tester,
+      api,
+      statistics: FakeStatisticsApi(
+        const TravelStatistics(
+          totalTrips: 4,
+          totalDistanceKm: 0,
+          distanceByTransportMode: {
+            TransportMode.car: 0.0,
+            TransportMode.plane: 0.0,
+            TransportMode.train: 0.0,
+            TransportMode.other: 0.0,
+          },
+          visitedCountriesCount: 8,
+          visitedCountries: [],
+          visitedPlacesCount: 0,
+          availableYears: [],
+        ),
+      ),
+    );
 
     expect(find.text('Profil'), findsOneWidget);
     expect(find.text('Konto i prywatność'), findsOneWidget);
     expect(find.text('JK'), findsOneWidget);
     expect(find.text('Jan Kowalski'), findsWidgets);
+    expect(find.text('4 podróże · 8 krajów'), findsOneWidget);
     expect(
       find.text(
         'Inni użytkownicy mogą oglądać Twoje podróże i statystyki. '
@@ -153,15 +176,18 @@ void main() {
           silentMapTilesOverride,
           tokenStorageProvider.overrideWithValue(storage),
           profileApiProvider.overrideWithValue(api),
+          statisticsApiProvider.overrideWithValue(FakeStatisticsApi()),
           tripsApiProvider.overrideWithValue(FakeTripsApi()),
         ],
         child: const TravelApp(),
       ),
     );
     await tester.pumpAndSettle();
+    expect(api.reads, 0);
 
     await tester.tap(find.text('Profil'));
     await tester.pumpAndSettle();
+    expect(api.reads, 1);
     await tester.ensureVisible(find.text('Wyloguj się'));
     await tester.tap(find.text('Wyloguj się'));
     await tester.pumpAndSettle();
@@ -201,6 +227,7 @@ void main() {
           silentMapTilesOverride,
           tokenStorageProvider.overrideWithValue(MemoryTokenStorage('jwt')),
           profileApiProvider.overrideWithValue(api),
+          statisticsApiProvider.overrideWithValue(FakeStatisticsApi()),
           tripsApiProvider.overrideWithValue(FakeTripsApi()),
         ],
         child: const TravelApp(),
@@ -242,6 +269,58 @@ void main() {
     expect(find.widgetWithText(TextField, 'Jan Kowalski'), findsOneWidget);
     expect(api.updates, 0);
   });
+
+  testWidgets('a failed return keeps the form and shows the error', (
+    tester,
+  ) async {
+    final api = FakeProfileApi(profile);
+    final host = GlobalKey<_ProfileHostState>();
+    _useView(tester, const Size(360, 1200));
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          profileApiProvider.overrideWithValue(api),
+          statisticsApiProvider.overrideWithValue(FakeStatisticsApi()),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.light,
+          home: _ProfileHost(key: host),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(TextField, 'Jan Kowalski'), findsOneWidget);
+
+    api.loadError = const ApiException('Brak sieci.');
+    host.currentState!.setVisible(false);
+    await tester.pump();
+    host.currentState!.setVisible(true);
+    await tester.pumpAndSettle();
+
+    expect(find.widgetWithText(TextField, 'Jan Kowalski'), findsOneWidget);
+    expect(find.text('Brak sieci.'), findsOneWidget);
+    expect(find.text('Nie udało się wczytać profilu'), findsNothing);
+  });
+}
+
+class _ProfileHost extends StatefulWidget {
+  const _ProfileHost({super.key});
+
+  @override
+  State<_ProfileHost> createState() => _ProfileHostState();
+}
+
+class _ProfileHostState extends State<_ProfileHost> {
+  var _visible = true;
+
+  void setVisible(bool value) {
+    setState(() => _visible = value);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return TickerMode(enabled: _visible, child: const ProfileScreen());
+  }
 }
 
 void _useView(WidgetTester tester, Size size) {
@@ -251,12 +330,21 @@ void _useView(WidgetTester tester, Size size) {
   addTearDown(tester.view.resetDevicePixelRatio);
 }
 
-Future<void> _pumpProfile(WidgetTester tester, FakeProfileApi api) {
+Future<void> _pumpProfile(
+  WidgetTester tester,
+  FakeProfileApi api, {
+  FakeStatisticsApi? statistics,
+}) {
   _useView(tester, const Size(360, 1200));
   return tester
       .pumpWidget(
         ProviderScope(
-          overrides: [profileApiProvider.overrideWithValue(api)],
+          overrides: [
+            profileApiProvider.overrideWithValue(api),
+            statisticsApiProvider.overrideWithValue(
+              statistics ?? FakeStatisticsApi(),
+            ),
+          ],
           child: MaterialApp(
             theme: AppTheme.light,
             home: const ProfileScreen(),

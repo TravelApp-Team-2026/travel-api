@@ -10,7 +10,26 @@ import 'package:travel_app/services/trips_api.dart';
 import 'package:travel_app/theme/app_palette.dart';
 import 'package:travel_app/widgets/error_view.dart';
 import 'package:travel_app/widgets/loading_view.dart';
+import 'package:travel_app/widgets/map_geometry.dart';
 import 'package:travel_app/widgets/traveler_avatar.dart';
+import 'package:travel_app/widgets/trip_card.dart';
+
+/// Query that keeps the traveler's name after a browser refresh.
+const travelerNameQuery = 'name';
+
+/// Public trip path. The name sits in the query so a reload still shows it.
+String publicTripLocation({
+  required int userId,
+  required int tripId,
+  String? travelerName,
+}) {
+  final path = '/travelers/$userId/trips/$tripId';
+  final name = travelerName?.trim();
+  if (name == null || name.isEmpty) {
+    return path;
+  }
+  return Uri(path: path, queryParameters: {travelerNameQuery: name}).toString();
+}
 
 /// Another traveler's name, bio, statistics and read-only trips.
 class PublicProfileScreen extends ConsumerStatefulWidget {
@@ -30,6 +49,7 @@ class _PublicProfileScreenState extends ConsumerState<PublicProfileScreen> {
   var _request = 0;
   PublicProfile? _profile;
   var _trips = const <TripSummary>[];
+  var _routes = const <int, List<MapLeg>>{};
   String? _error;
 
   @override
@@ -58,11 +78,14 @@ class _PublicProfileScreenState extends ConsumerState<PublicProfileScreen> {
       if (!mounted || request != _request) {
         return;
       }
+      final trips = results[1] as List<TripSummary>;
       setState(() {
         _profile = results[0] as PublicProfile;
-        _trips = results[1] as List<TripSummary>;
+        _trips = trips;
+        _routes = const {};
         _status = _Status.ready;
       });
+      unawaited(_loadRoutes(api, id, trips, request));
     } on ApiException catch (error) {
       if (!mounted || request != _request) {
         return;
@@ -74,13 +97,50 @@ class _PublicProfileScreenState extends ConsumerState<PublicProfileScreen> {
     }
   }
 
+  /// Each card already uses the summary. Geometry comes from the existing
+  /// trip details, one call per trip, and fills the sketch when it arrives.
+  Future<void> _loadRoutes(
+    CommunityApi api,
+    int userId,
+    List<TripSummary> trips,
+    int request,
+  ) async {
+    await Future.wait([
+      for (final trip in trips) _loadRoute(api, userId, trip.id, request),
+    ]);
+  }
+
+  Future<void> _loadRoute(
+    CommunityApi api,
+    int userId,
+    int tripId,
+    int request,
+  ) async {
+    try {
+      final details = await api.trip(userId, tripId);
+      if (!mounted || request != _request) {
+        return;
+      }
+      setState(() {
+        _routes = {..._routes, tripId: mapLegsFromTrip(details)};
+      });
+    } on ApiException {
+      // This card stays without a sketch.
+    }
+  }
+
   void _openTrip(TripSummary trip) {
     final id = widget.userId;
-    final name = _profile?.displayName;
     if (id == null) {
       return;
     }
-    context.push('/travelers/$id/trips/${trip.id}', extra: name);
+    context.push(
+      publicTripLocation(
+        userId: id,
+        tripId: trip.id,
+        travelerName: _profile?.displayName,
+      ),
+    );
   }
 
   @override
@@ -130,7 +190,12 @@ class _PublicProfileScreenState extends ConsumerState<PublicProfileScreen> {
               ),
             for (var i = 0; i < _trips.length; i++) ...[
               if (i > 0) const SizedBox(height: 12),
-              _TripCard(trip: _trips[i], onTap: () => _openTrip(_trips[i])),
+              TripCard(
+                key: Key('public-trip-${_trips[i].id}'),
+                trip: _trips[i],
+                route: _routes[_trips[i].id],
+                onTap: () => _openTrip(_trips[i]),
+              ),
             ],
           ],
         );
@@ -305,112 +370,6 @@ class _TripsHeader extends StatelessWidget {
           style: theme.textTheme.bodyMedium?.copyWith(
             color: context.palette.primaryPressed,
             fontWeight: FontWeight.w700,
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _TripCard extends StatelessWidget {
-  const _TripCard({required this.trip, required this.onTap});
-
-  final TripSummary trip;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final meta = context.palette.primaryPressed;
-
-    return Material(
-      color: colors.surface,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(18),
-        side: BorderSide(color: colors.outline, width: 1.5),
-      ),
-      child: InkWell(
-        key: Key('public-trip-${trip.id}'),
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(18),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 18),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                trip.title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.titleSmall,
-              ),
-              const SizedBox(height: 8),
-              Row(
-                children: [
-                  Icon(
-                    Icons.calendar_today_outlined,
-                    size: 16,
-                    color: colors.onSurfaceVariant,
-                  ),
-                  const SizedBox(width: 6),
-                  Expanded(
-                    child: Text(
-                      formatTripDateRange(trip.startDate, trip.endDate),
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: colors.onSurfaceVariant,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              Row(
-                children: [
-                  Expanded(
-                    child: _Meta(
-                      icon: Icons.place_outlined,
-                      label: formatStopCount(trip.stopCount),
-                      color: meta,
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: _Meta(
-                      icon: Icons.route_outlined,
-                      label: formatDistanceKm(trip.totalDistanceKm),
-                      color: meta,
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _Meta extends StatelessWidget {
-  const _Meta({required this.icon, required this.label, required this.color});
-
-  final IconData icon;
-  final String label;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Icon(icon, size: 16, color: color),
-        const SizedBox(width: 4),
-        Expanded(
-          child: Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: Theme.of(context).textTheme.labelLarge,
           ),
         ),
       ],

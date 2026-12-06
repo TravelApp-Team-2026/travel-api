@@ -15,6 +15,7 @@ import 'package:travel_app/widgets/traveler_avatar.dart';
 
 const travelersSearchKey = Key('travelers-search');
 const travelersSearchClearKey = Key('travelers-search-clear');
+const travelersSearchErrorKey = Key('travelers-search-error');
 
 /// Wait before asking the server, so a name is not fetched on every letter.
 const travelersSearchDelay = Duration(milliseconds: 300);
@@ -70,8 +71,11 @@ class _TravelersScreenState extends ConsumerState<TravelersScreen> {
         _error = null;
         _refreshing = false;
       });
-    } else if (!_refreshing) {
-      setState(() => _refreshing = true);
+    } else {
+      setState(() {
+        _refreshing = true;
+        _error = null;
+      });
     }
     try {
       final travelers = await ref
@@ -93,8 +97,10 @@ class _TravelersScreenState extends ConsumerState<TravelersScreen> {
       }
       setState(() {
         _refreshing = false;
-        _status = _Status.error;
         _error = error.message;
+        if (!fromRefresh) {
+          _status = _Status.error;
+        }
       });
     }
   }
@@ -212,55 +218,108 @@ class _TravelersScreenState extends ConsumerState<TravelersScreen> {
               unawaited(_load(_query.text.trim(), fromRefresh: false)),
         );
       case _Status.ready:
-        if (_travelers.isEmpty) {
-          final searched = _applied.isNotEmpty;
-          return EmptyStateView(
-            icon: Icons.people_outline,
-            title: searched
-                ? 'Nie znaleziono podróżników'
-                : 'Brak publicznych profili',
-            message: searched
-                ? 'Spróbuj wpisać inną nazwę. Widoczne są '
-                      'tylko osoby z publicznym profilem.'
-                : 'Widoczne są tylko osoby, które włączyły profil publiczny.',
-          );
-        }
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-              child: Text(
-                'PUBLICZNE PROFILE · ${_travelers.length}',
-                style: context.textRoles.listHeader.copyWith(
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
-                ),
+            if (_error != null)
+              _SearchError(
+                message: _error!,
+                onRetry: () =>
+                    unawaited(_load(_query.text.trim(), fromRefresh: true)),
               ),
-            ),
-            Expanded(
-              child: ListView.separated(
-                keyboardDismissBehavior:
-                    ScrollViewKeyboardDismissBehavior.onDrag,
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-                itemCount: _travelers.length,
-                separatorBuilder: (context, index) => Divider(
-                  height: 1,
-                  indent: 60,
-                  color: AppColors.border.withValues(alpha: 0.8),
-                ),
-                itemBuilder: (context, index) {
-                  final traveler = _travelers[index];
-                  return _TravelerRow(
-                    traveler: traveler,
-                    colorIndex: index,
-                    onTap: () => _open(traveler),
-                  );
-                },
-              ),
-            ),
+            Expanded(child: _readyList()),
           ],
         );
     }
+  }
+
+  Widget _readyList() {
+    if (_travelers.isEmpty) {
+      final searched = _applied.isNotEmpty;
+      return EmptyStateView(
+        icon: Icons.people_outline,
+        title: searched
+            ? 'Nie znaleziono podróżników'
+            : 'Brak publicznych profili',
+        message: searched
+            ? 'Spróbuj wpisać inną nazwę. Widoczne są '
+                  'tylko osoby z publicznym profilem.'
+            : 'Widoczne są tylko osoby, które włączyły profil publiczny.',
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+          child: Text(
+            'PUBLICZNE PROFILE · ${_travelers.length}',
+            style: context.textRoles.listHeader.copyWith(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ),
+        Expanded(
+          child: ListView.separated(
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+            itemCount: _travelers.length,
+            separatorBuilder: (context, index) => Divider(
+              height: 1,
+              indent: 60,
+              color: AppColors.border.withValues(alpha: 0.8),
+            ),
+            itemBuilder: (context, index) {
+              final traveler = _travelers[index];
+              return _TravelerRow(
+                traveler: traveler,
+                colorIndex: index,
+                onTap: () => _open(traveler),
+              );
+            },
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _SearchError extends StatelessWidget {
+  const _SearchError({required this.message, required this.onRetry});
+
+  final String message;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final warning = context.palette.warning;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+      child: Material(
+        key: travelersSearchErrorKey,
+        color: warning.withValues(alpha: 0.14),
+        borderRadius: BorderRadius.circular(12),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  message,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: Theme.of(context).colorScheme.onSurface,
+                  ),
+                ),
+              ),
+              TextButton(
+                onPressed: onRetry,
+                child: const Text('Spróbuj ponownie'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }
 

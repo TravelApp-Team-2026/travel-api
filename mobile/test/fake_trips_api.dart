@@ -12,6 +12,7 @@ class FakeTripsApi extends TripsApi {
   List<TripOnMap> mapTrips = const [];
   int lists = 0;
   int maps = 0;
+  Duration mapDelay = Duration.zero;
   ApiException? listError;
   ApiException? mapError;
   TripDetails? details;
@@ -36,6 +37,9 @@ class FakeTripsApi extends TripsApi {
   @override
   Future<List<TripOnMap>> listMapTrips() async {
     maps++;
+    if (mapDelay > Duration.zero) {
+      await Future<void>.delayed(mapDelay);
+    }
     if (mapError != null) {
       throw mapError!;
     }

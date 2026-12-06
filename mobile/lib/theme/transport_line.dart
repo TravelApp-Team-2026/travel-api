@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:travel_app/theme/transport_mode.dart';
 
-/// Draws the T-014 stroke for a mode. Used by the design-system screen and the
-/// map legend so the preview matches the line on the map.
+/// Draws the T-014 stroke for a mode. Used by the map legend so the preview
+/// matches the line on the map.
 class TransportLinePainter extends CustomPainter {
   const TransportLinePainter(this.mode);
 

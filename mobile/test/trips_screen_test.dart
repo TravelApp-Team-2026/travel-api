@@ -106,6 +106,25 @@ void main() {
     expect(find.text('Weekend w Pradze'), findsNothing);
   });
 
+  testWidgets('a failed refresh keeps the list and shows the error', (
+    tester,
+  ) async {
+    final api = FakeTripsApi([_prague]);
+    await _pumpTrips(tester, api);
+
+    api.listError = const ApiException('Brak sieci.');
+    await tester.fling(
+      find.byType(RefreshIndicator),
+      const Offset(0, 400),
+      1000,
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Weekend w Pradze'), findsOneWidget);
+    expect(find.text('Brak sieci.'), findsOneWidget);
+    expect(find.text('Brak połączenia z serwerem'), findsNothing);
+  });
+
   testWidgets('+ opens the trip editor', (tester) async {
     await _pumpTrips(tester, FakeTripsApi([_prague]));
 

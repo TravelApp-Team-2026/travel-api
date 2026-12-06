@@ -10,7 +10,6 @@ import 'package:travel_app/screens/public_profile_screen.dart';
 import 'package:travel_app/screens/statistics_screen.dart';
 import 'package:travel_app/screens/travelers_screen.dart';
 import 'package:travel_app/screens/register_screen.dart';
-import 'package:travel_app/screens/t014_test_screen.dart';
 import 'package:travel_app/screens/trip_details_screen.dart';
 import 'package:travel_app/screens/trip_editor_screen.dart';
 import 'package:travel_app/screens/trips_screen.dart';
@@ -52,10 +51,6 @@ final goRouterProvider = Provider<GoRouter>((ref) {
         builder: (context, state) => const RegisterScreen(),
       ),
       GoRoute(
-        path: '/t014-test',
-        builder: (context, state) => const T014TestScreen(),
-      ),
-      GoRoute(
         path: '/place-search',
         parentNavigatorKey: rootKey,
         builder: (context, state) => const PlaceSearchScreen(),
@@ -83,11 +78,12 @@ final goRouterProvider = Provider<GoRouter>((ref) {
                   final tripId = int.tryParse(
                     state.pathParameters['tripId'] ?? '',
                   );
-                  final name = state.extra;
+                  final name = state.uri.queryParameters[travelerNameQuery]
+                      ?.trim();
                   return TripDetailsScreen(
                     tripId: tripId,
                     travelerId: userId,
-                    travelerName: name is String ? name : null,
+                    travelerName: name == null || name.isEmpty ? null : name,
                     publicTrip: true,
                   );
                 },
