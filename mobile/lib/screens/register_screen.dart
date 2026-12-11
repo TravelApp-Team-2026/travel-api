@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:travel_app/screens/auth_validators.dart';
+import 'package:travel_app/screens/retry_cooldown.dart';
 import 'package:travel_app/services/api_exception.dart';
 import 'package:travel_app/services/auth_api.dart';
 import 'package:travel_app/services/auth_session.dart';
@@ -31,6 +32,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
   String? _emailError;
   String? _passwordError;
   String? _formError;
+  late final _cooldown = RetryCooldown(onChanged: _refresh);
 
   @override
   void dispose() {
@@ -38,7 +40,14 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
     _email.dispose();
     _password.dispose();
     _confirm.dispose();
+    _cooldown.dispose();
     super.dispose();
+  }
+
+  void _refresh() {
+    if (mounted) {
+      setState(() {});
+    }
   }
 
   Future<void> _submit() async {
@@ -81,6 +90,10 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
           _formError = error.message;
         }
       });
+      final retryAfter = error.retryAfter;
+      if (retryAfter != null) {
+        _cooldown.start(retryAfter);
+      }
     } finally {
       if (mounted) {
         setState(() => _loading = false);
@@ -241,7 +254,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                   AppButton(
                     label: 'Utwórz konto',
                     isLoading: _loading,
-                    onPressed: _submit,
+                    onPressed: _cooldown.isActive ? null : _submit,
                   ),
                 ],
               ),
