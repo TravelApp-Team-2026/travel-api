@@ -24,10 +24,11 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 import pl.travelapi.shared.config.SecurityConfig;
 import pl.travelapi.shared.exception.GlobalExceptionHandler;
+import pl.travelapi.support.NoRevokedTokensConfiguration;
 
 @WebMvcTest(JwtSecurityTest.JwtTestController.class)
 @Import({ SecurityConfig.class, RestSecurityExceptionHandler.class, GlobalExceptionHandler.class,
-		JwtTokenService.class, JwtSecurityTest.JwtTestController.class })
+		NoRevokedTokensConfiguration.class, JwtTokenService.class, JwtSecurityTest.JwtTestController.class })
 class JwtSecurityTest {
 
 	private static final String SECURED = "/api/v1/test-jwt/me";

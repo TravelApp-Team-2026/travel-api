@@ -27,10 +27,12 @@ import pl.travelapi.shared.exception.GlobalExceptionHandler;
 import pl.travelapi.shared.security.RestSecurityExceptionHandler;
 import pl.travelapi.statistics.application.StatisticsService;
 import pl.travelapi.statistics.domain.TravelStatistics;
+import pl.travelapi.support.NoRevokedTokensConfiguration;
 import pl.travelapi.trip.domain.TransportMode;
 
 @WebMvcTest(StatisticsController.class)
-@Import({ GlobalExceptionHandler.class, SecurityConfig.class, RestSecurityExceptionHandler.class })
+@Import({ GlobalExceptionHandler.class, SecurityConfig.class, RestSecurityExceptionHandler.class,
+		NoRevokedTokensConfiguration.class })
 class StatisticsControllerTest {
 
 	private static final String STATISTICS_URL = "/api/v1/statistics";

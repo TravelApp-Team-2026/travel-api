@@ -29,10 +29,12 @@ import pl.travelapi.shared.exception.ConflictException;
 import pl.travelapi.shared.exception.GlobalExceptionHandler;
 import pl.travelapi.shared.exception.TooManyRequestsException;
 import pl.travelapi.shared.security.RestSecurityExceptionHandler;
+import pl.travelapi.support.NoRevokedTokensConfiguration;
 import pl.travelapi.user.domain.User;
 
 @WebMvcTest(AuthController.class)
-@Import({ GlobalExceptionHandler.class, SecurityConfig.class, RestSecurityExceptionHandler.class })
+@Import({ GlobalExceptionHandler.class, SecurityConfig.class, RestSecurityExceptionHandler.class,
+		NoRevokedTokensConfiguration.class })
 class AuthControllerTest {
 
 	private static final String REGISTER_URL = "/api/v1/auth/register";
