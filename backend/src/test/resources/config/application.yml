@@ -10,3 +10,13 @@ app:
       # instead; nothing listens here, so even the unused real client could not reach a server.
       base-url: http://localhost:1
       min-request-interval: 0ms
+  auth:
+    limits:
+      # The shared test context sends every request from 127.0.0.1, so normal tests must never hit a limit.
+      # AuthLimitsIntegrationTest sets low limits for its own context.
+      login-per-account:
+        max-attempts: 100000
+      login-per-ip:
+        max-attempts: 100000
+      registration-per-ip:
+        max-attempts: 100000

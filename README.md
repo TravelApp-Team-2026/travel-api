@@ -72,6 +72,13 @@ Authorization: Bearer <token>
 ```
 
   An unknown e-mail and a wrong password return the same `401` ("Nieprawidłowy e-mail lub hasło").
+- Attempt limits (in memory, counters reset when the backend restarts):
+  - login: at most 5 failed attempts per e-mail and client IP address, and 20 failed attempts per client IP address, in 15 minutes. After that every login attempt from that e-mail and address (or from that address) is answered with `429` for 15 minutes, even with the correct password. A successful login clears the counter of that e-mail and address. Unknown e-mails are counted exactly like existing ones;
+  - registration: at most 10 attempts per client IP address per hour (successful or not), then `429`;
+  - a `429` response has the usual error body (`detail`: "Zbyt wiele prób. Spróbuj ponownie za N min.") and a `Retry-After` header with the number of seconds to wait;
+  - the client address is the TCP peer address; `X-Forwarded-For` is not trusted. Behind a reverse proxy this must be revisited, otherwise all users share one address;
+  - limits are set in `app.auth.limits.*` in `application.yml`.
+- Registering an e-mail that already has an account returns `409` with a neutral message ("Nie udało się utworzyć konta. Jeśli masz już konto, zaloguj się."). Without e-mail verification the status code still shows that the address is registered; the registration limit above is the protection against checking many addresses.
 - In Swagger UI, click **Authorize** and paste the `accessToken` to call protected endpoints.
 
 ### Profile
@@ -200,7 +207,8 @@ Every error is an RFC 9457 `ProblemDetail` (`application/problem+json`). `title`
 | 403 | authenticated but not allowed |
 | 404 | resource not found (`ResourceNotFoundException`) or unknown path |
 | 405 / 415 | wrong HTTP method / unsupported media type |
-| 409 | conflict, e.g. email already taken (`ConflictException`) |
+| 409 | conflict, e.g. registering an e-mail that already has an account (`ConflictException`, neutral message) |
+| 429 | too many login or registration attempts (`TooManyRequestsException`), `Retry-After` header in seconds |
 | 500 | unexpected error, generic message, no stack trace |
 
 ## UI mockups

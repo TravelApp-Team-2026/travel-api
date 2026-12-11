@@ -18,6 +18,9 @@ import org.springframework.context.annotation.Import;
  * that creates a second context and a second container. Tests share the database, so each class
  * removes its own data in {@code @AfterEach}.
  * <p>
+ * The only exception is {@code AuthLimitsIntegrationTest}: it needs low attempt limits and a clock the test
+ * can move, so it deliberately gets its own context (and its own container).
+ * <p>
  * Car routes come from {@link StubCarRouteProvider} instead of OSRM (see {@link StubRoutingConfiguration}).
  */
 @Target(ElementType.TYPE)
