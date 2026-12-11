@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:travel_app/screens/auth_validators.dart';
+import 'package:travel_app/screens/retry_cooldown.dart';
 import 'package:travel_app/services/api_exception.dart';
 import 'package:travel_app/services/auth_api.dart';
 import 'package:travel_app/services/auth_session.dart';
@@ -27,18 +28,28 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   var _obscurePassword = true;
   String? _emailError;
   String? _passwordError;
+  String? _formError;
+  late final _cooldown = RetryCooldown(onChanged: _refresh);
 
   @override
   void dispose() {
     _email.dispose();
     _password.dispose();
+    _cooldown.dispose();
     super.dispose();
+  }
+
+  void _refresh() {
+    if (mounted) {
+      setState(() {});
+    }
   }
 
   Future<void> _submit() async {
     setState(() {
       _emailError = null;
       _passwordError = null;
+      _formError = null;
     });
     if (!_formKey.currentState!.validate()) {
       return;
@@ -62,8 +73,15 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         _emailError = error.fieldErrors['email'];
         _passwordError =
             error.fieldErrors['password'] ??
-            (error.fieldErrors.isEmpty ? error.message : null);
+            (error.fieldErrors.isEmpty && !error.isRateLimited
+                ? error.message
+                : null);
+        _formError = error.isRateLimited ? error.message : null;
       });
+      final retryAfter = error.retryAfter;
+      if (retryAfter != null) {
+        _cooldown.start(retryAfter);
+      }
     } finally {
       if (mounted) {
         setState(() => _loading = false);
@@ -167,11 +185,23 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                           },
                           validator: validateRequiredPassword,
                         ),
+                        if (_formError != null) ...[
+                          const SizedBox(height: 12),
+                          Align(
+                            alignment: Alignment.centerLeft,
+                            child: Text(
+                              _formError!,
+                              style: theme.textTheme.labelLarge?.copyWith(
+                                color: colors.error,
+                              ),
+                            ),
+                          ),
+                        ],
                         const SizedBox(height: 24),
                         AppButton(
                           label: 'Zaloguj się',
                           isLoading: _loading,
-                          onPressed: _submit,
+                          onPressed: _cooldown.isActive ? null : _submit,
                         ),
                       ],
                     ),

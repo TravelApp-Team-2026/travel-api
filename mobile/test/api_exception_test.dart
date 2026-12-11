@@ -64,6 +64,55 @@ void main() {
       expect(result.message, 'Nieprawidłowe żądanie');
     });
 
+    test('reads Retry-After in seconds from a 429 response', () {
+      final result = ApiException.fromDioException(
+        _tooManyRequests(retryAfter: '90'),
+      );
+
+      expect(result.message, 'Zbyt wiele prób. Spróbuj ponownie za 2 min.');
+      expect(result.statusCode, 429);
+      expect(result.isRateLimited, isTrue);
+      expect(result.retryAfter, const Duration(seconds: 90));
+    });
+
+    test('429 without Retry-After has no wait time', () {
+      final result = ApiException.fromDioException(_tooManyRequests());
+
+      expect(result.isRateLimited, isTrue);
+      expect(result.retryAfter, isNull);
+    });
+
+    test('invalid Retry-After is ignored', () {
+      for (final value in ['abc', '0', '-5', '']) {
+        final result = ApiException.fromDioException(
+          _tooManyRequests(retryAfter: value),
+        );
+
+        expect(result.retryAfter, isNull, reason: 'Retry-After: "$value"');
+      }
+    });
+
+    test('Retry-After is ignored outside a 429 response', () {
+      final exception = DioException(
+        requestOptions: RequestOptions(path: '/test'),
+        response: Response(
+          requestOptions: RequestOptions(path: '/test'),
+          data: {'detail': 'Nieprawidłowe dane.'},
+          statusCode: 400,
+          headers: Headers.fromMap({
+            'retry-after': ['30'],
+          }),
+        ),
+        type: DioExceptionType.badResponse,
+      );
+
+      final result = ApiException.fromDioException(exception);
+
+      expect(result.statusCode, 400);
+      expect(result.isRateLimited, isFalse);
+      expect(result.retryAfter, isNull);
+    });
+
     test('returns timeout message', () {
       final exception = DioException(
         requestOptions: RequestOptions(path: '/test'),
@@ -124,4 +173,25 @@ void main() {
       );
     });
   });
+}
+
+DioException _tooManyRequests({String? retryAfter}) {
+  return DioException(
+    requestOptions: RequestOptions(path: '/test'),
+    response: Response(
+      requestOptions: RequestOptions(path: '/test'),
+      data: {
+        'title': 'Zbyt wiele prób',
+        'status': 429,
+        'detail': 'Zbyt wiele prób. Spróbuj ponownie za 2 min.',
+      },
+      statusCode: 429,
+      headers: retryAfter == null
+          ? Headers()
+          : Headers.fromMap({
+              'retry-after': [retryAfter],
+            }),
+    ),
+    type: DioExceptionType.badResponse,
+  );
 }
