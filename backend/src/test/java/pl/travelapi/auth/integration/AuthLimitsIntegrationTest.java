@@ -2,10 +2,12 @@ package pl.travelapi.auth.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.jayway.jsonpath.JsonPath;
 import java.time.Duration;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.AfterEach;
@@ -14,6 +16,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.context.TestPropertySource;
@@ -32,16 +35,19 @@ import pl.travelapi.user.infrastructure.UserRepository;
 @TestPropertySource(properties = {
 		"app.auth.limits.login-per-account.max-attempts=3",
 		"app.auth.limits.login-per-ip.max-attempts=6",
-		"app.auth.limits.registration-per-ip.max-attempts=3" })
+		"app.auth.limits.registration-per-ip.max-attempts=3",
+		"app.auth.limits.password-change-per-user.max-attempts=3" })
 class AuthLimitsIntegrationTest {
 
 	private static final String LOGIN_URL = "/api/v1/auth/login";
 	private static final String REGISTER_URL = "/api/v1/auth/register";
 	private static final int ACCOUNT_LIMIT = 3;
 	private static final int IP_LIMIT = 6;
+	private static final int PASSWORD_CHANGE_LIMIT = 3;
 	private static final String EMAIL = "anna@example.com";
 	private static final String PASSWORD = "secret-password";
 	private static final String WRONG_PASSWORD = "wrong-password";
+	private static final String NEW_PASSWORD = "new-password-123";
 
 	private static final AtomicInteger NEXT_HOST = new AtomicInteger(1);
 
@@ -187,5 +193,39 @@ class AuthLimitsIntegrationTest {
 
 		clock.advance(Duration.ofHours(1).plusSeconds(1));
 		register("d@example.com", ip).andExpect(status().isCreated());
+	}
+
+	private String loginForToken(String email, String ip) throws Exception {
+		String response = login(email, PASSWORD, ip)
+			.andExpect(status().isOk())
+			.andReturn()
+			.getResponse()
+			.getContentAsString();
+		return JsonPath.read(response, "$.accessToken");
+	}
+
+	private ResultActions changePassword(String token, String currentPassword) throws Exception {
+		return mockMvc.perform(put("/api/v1/users/me/password")
+				.header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("{\"currentPassword\":\"%s\",\"newPassword\":\"%s\"}".formatted(currentPassword, NEW_PASSWORD)));
+	}
+
+	@Test
+	void shouldBlockPasswordChangeAfterTooManyWrongCurrentPasswordsUntilTheBlockEnds() throws Exception {
+		createUser(EMAIL);
+		String token = loginForToken(EMAIL, freshIp());
+
+		for (int i = 0; i < PASSWORD_CHANGE_LIMIT; i++) {
+			changePassword(token, WRONG_PASSWORD).andExpect(status().isBadRequest());
+		}
+
+		changePassword(token, PASSWORD)
+			.andExpect(status().isTooManyRequests())
+			.andExpect(header().string("Retry-After", "900"))
+			.andExpect(jsonPath("$.detail").value("Zbyt wiele prób. Spróbuj ponownie za 15 min."));
+
+		clock.advance(Duration.ofMinutes(15).plusSeconds(1));
+		changePassword(token, PASSWORD).andExpect(status().isOk());
 	}
 }

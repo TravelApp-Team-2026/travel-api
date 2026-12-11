@@ -13,23 +13,26 @@ class AuthLimitPropertiesTest {
 
 	@Test
 	void shouldAcceptCompleteSettings() {
-		assertThatCode(() -> new AuthLimitProperties(RULE, RULE, RULE, 10_000)).doesNotThrowAnyException();
+		assertThatCode(() -> new AuthLimitProperties(RULE, RULE, RULE, RULE, 10_000)).doesNotThrowAnyException();
 	}
 
 	@Test
 	void shouldRejectAMissingRule() {
-		assertThatThrownBy(() -> new AuthLimitProperties(null, RULE, RULE, 10_000))
+		assertThatThrownBy(() -> new AuthLimitProperties(null, RULE, RULE, RULE, 10_000))
 			.isInstanceOf(IllegalStateException.class)
 			.hasMessageContaining("must be set");
-		assertThatThrownBy(() -> new AuthLimitProperties(RULE, null, RULE, 10_000))
+		assertThatThrownBy(() -> new AuthLimitProperties(RULE, null, RULE, RULE, 10_000))
 			.isInstanceOf(IllegalStateException.class);
-		assertThatThrownBy(() -> new AuthLimitProperties(RULE, RULE, null, 10_000))
+		assertThatThrownBy(() -> new AuthLimitProperties(RULE, RULE, null, RULE, 10_000))
 			.isInstanceOf(IllegalStateException.class);
+		assertThatThrownBy(() -> new AuthLimitProperties(RULE, RULE, RULE, null, 10_000))
+			.isInstanceOf(IllegalStateException.class)
+			.hasMessageContaining("password-change-per-user");
 	}
 
 	@Test
 	void shouldRejectANonPositiveKeyCap() {
-		assertThatThrownBy(() -> new AuthLimitProperties(RULE, RULE, RULE, 0))
+		assertThatThrownBy(() -> new AuthLimitProperties(RULE, RULE, RULE, RULE, 0))
 			.isInstanceOf(IllegalStateException.class)
 			.hasMessageContaining("max-tracked-keys");
 	}

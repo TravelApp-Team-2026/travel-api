@@ -21,9 +21,11 @@ import pl.travelapi.country.domain.VisitedCountry;
 import pl.travelapi.shared.config.SecurityConfig;
 import pl.travelapi.shared.exception.GlobalExceptionHandler;
 import pl.travelapi.shared.security.RestSecurityExceptionHandler;
+import pl.travelapi.support.NoRevokedTokensConfiguration;
 
 @WebMvcTest(CountryController.class)
-@Import({ GlobalExceptionHandler.class, SecurityConfig.class, RestSecurityExceptionHandler.class })
+@Import({ GlobalExceptionHandler.class, SecurityConfig.class, RestSecurityExceptionHandler.class,
+		NoRevokedTokensConfiguration.class })
 class CountryControllerTest {
 
 	private static final String VISITED_URL = "/api/v1/countries/visited";
