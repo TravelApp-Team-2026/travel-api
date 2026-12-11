@@ -5,6 +5,7 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -20,6 +21,7 @@ import java.lang.annotation.ElementType;
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
+import java.time.Duration;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
@@ -116,6 +118,17 @@ class GlobalExceptionHandlerTest {
 			.andExpect(jsonPath("$.status").value(409))
 			.andExpect(jsonPath("$.title").value("Konflikt"))
 			.andExpect(jsonPath("$.detail").value("Ten adres e-mail jest już zajęty."));
+	}
+
+	@Test
+	void shouldReturn429WithRetryAfterHeaderForTooManyRequests() throws Exception {
+		mockMvc.perform(get("/test-errors/too-many-requests").with(user("tester")))
+			.andExpect(status().isTooManyRequests())
+			.andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+			.andExpect(header().string("Retry-After", "61"))
+			.andExpect(jsonPath("$.status").value(429))
+			.andExpect(jsonPath("$.title").value("Zbyt wiele prób"))
+			.andExpect(jsonPath("$.detail").value("Zbyt wiele prób. Spróbuj ponownie za 2 min."));
 	}
 
 	@Test
@@ -259,6 +272,11 @@ class GlobalExceptionHandlerTest {
 		@GetMapping("/conflict")
 		void conflict() {
 			throw new ConflictException("Ten adres e-mail jest już zajęty.");
+		}
+
+		@GetMapping("/too-many-requests")
+		void tooManyRequests() {
+			throw new TooManyRequestsException(Duration.ofSeconds(61));
 		}
 
 		@GetMapping("/invalid-request")

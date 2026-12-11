@@ -43,3 +43,24 @@ app:
       max-queue-wait: 5s
       # A stop farther than this from the nearest road counts as "no route".
       max-snap-distance-meters: 10000
+  auth:
+    limits:
+      # Attempts are counted in memory per key and the counters are lost on restart.
+      # The client address is the TCP peer address; X-Forwarded-For is not trusted (revisit behind a proxy).
+      # How many e-mails and addresses are remembered at once.
+      max-tracked-keys: 10000
+      # Failed logins for one e-mail from one address.
+      login-per-account:
+        max-attempts: 5
+        window: 15m
+        block-duration: 15m
+      # Failed logins from one address, whatever the e-mail.
+      login-per-ip:
+        max-attempts: 20
+        window: 15m
+        block-duration: 15m
+      # Registration attempts (successful or not) from one address.
+      registration-per-ip:
+        max-attempts: 10
+        window: 1h
+        block-duration: 1h

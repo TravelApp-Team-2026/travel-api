@@ -63,7 +63,7 @@ class AuthRegistrationIntegrationTest {
 
 		mockMvc.perform(post(REGISTER_URL).contentType(MediaType.APPLICATION_JSON).content(body("ANNA@example.com")))
 			.andExpect(status().isConflict())
-			.andExpect(jsonPath("$.detail").value("Konto z tym adresem e-mail już istnieje."));
+			.andExpect(jsonPath("$.detail").value("Nie udało się utworzyć konta. Jeśli masz już konto, zaloguj się."));
 
 		assertThat(userRepository.count()).isEqualTo(1);
 	}
@@ -102,6 +102,8 @@ class AuthRegistrationIntegrationTest {
 			.andExpect(jsonPath("$.paths['/api/v1/auth/register'].post.summary").exists())
 			.andExpect(jsonPath("$.paths['/api/v1/auth/register'].post.responses['201']").exists())
 			.andExpect(jsonPath("$.paths['/api/v1/auth/register'].post.responses['400']").exists())
-			.andExpect(jsonPath("$.paths['/api/v1/auth/register'].post.responses['409']").exists());
+			.andExpect(jsonPath("$.paths['/api/v1/auth/register'].post.responses['409']").exists())
+			.andExpect(jsonPath("$.paths['/api/v1/auth/register'].post.responses['429']").exists())
+			.andExpect(jsonPath("$.paths['/api/v1/auth/login'].post.responses['429']").exists());
 	}
 }
