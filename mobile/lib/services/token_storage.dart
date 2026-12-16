@@ -13,7 +13,13 @@ class TokenStorage {
   }
 
   Future<String?> getToken() async {
-    return _storage.read(key: _tokenKey);
+    final token = await _storage.read(key: _tokenKey);
+    // After a decrypt error the Android plugin wipes storage and returns this
+    // sentence instead of null. It is not a session.
+    if (token == 'Data has been reset') {
+      return null;
+    }
+    return token;
   }
 
   Future<void> deleteToken() async {
@@ -22,7 +28,13 @@ class TokenStorage {
 }
 
 final secureStorageProvider = Provider<FlutterSecureStorage>(
-  (ref) => const FlutterSecureStorage(),
+  (ref) => const FlutterSecureStorage(
+    aOptions: AndroidOptions(
+      // A restored backup has the ciphertext and not the device key.
+      // Drop the token instead of crashing; the user signs in again.
+      resetOnError: true,
+    ),
+  ),
 );
 
 final tokenStorageProvider = Provider<TokenStorage>(
