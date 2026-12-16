@@ -7,7 +7,6 @@ import 'package:travel_app/screens/retry_cooldown.dart';
 import 'package:travel_app/services/api_exception.dart';
 import 'package:travel_app/services/profile_api.dart';
 import 'package:travel_app/services/token_storage.dart';
-import 'package:travel_app/theme/app_palette.dart';
 import 'package:travel_app/widgets/app_button.dart';
 import 'package:travel_app/widgets/app_text_field.dart';
 
