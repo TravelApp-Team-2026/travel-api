@@ -7,6 +7,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
@@ -26,7 +27,11 @@ class JwtTokenServiceTest {
 	}
 
 	private JwtDecoder decoderAt(Instant instant) {
-		return config.jwtDecoder(PROPERTIES, at(instant));
+		return decoderAt(instant, userId -> Optional.empty());
+	}
+
+	private JwtDecoder decoderAt(Instant instant, PasswordChangeLookup passwordChanges) {
+		return config.jwtDecoder(PROPERTIES, at(instant), passwordChanges);
 	}
 
 	@Test
@@ -72,6 +77,23 @@ class JwtTokenServiceTest {
 	@Test
 	void shouldRejectGarbage() {
 		assertThatThrownBy(() -> decoderAt(NOW).decode("not-a-jwt")).isInstanceOf(JwtException.class);
+	}
+
+	@Test
+	void shouldRejectTokenIssuedBeforeThePasswordWasChanged() {
+		AccessToken token = service.issue(42L);
+
+		assertThatThrownBy(() -> decoderAt(NOW, userId -> Optional.of(NOW.plusSeconds(1))).decode(token.value()))
+			.isInstanceOf(JwtException.class);
+	}
+
+	@Test
+	void shouldAcceptTokenIssuedInTheSameSecondAsThePasswordChange() {
+		AccessToken token = service.issue(42L);
+
+		Jwt jwt = decoderAt(NOW, userId -> Optional.of(NOW)).decode(token.value());
+
+		assertThat(jwt.getSubject()).isEqualTo("42");
 	}
 
 	@Test

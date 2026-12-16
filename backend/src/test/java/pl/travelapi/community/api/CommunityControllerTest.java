@@ -27,6 +27,7 @@ import pl.travelapi.shared.exception.GlobalExceptionHandler;
 import pl.travelapi.shared.exception.ResourceNotFoundException;
 import pl.travelapi.shared.security.RestSecurityExceptionHandler;
 import pl.travelapi.statistics.domain.TravelStatistics;
+import pl.travelapi.support.NoRevokedTokensConfiguration;
 import pl.travelapi.trip.api.GeometryPointResponse;
 import pl.travelapi.trip.api.SegmentResponse;
 import pl.travelapi.trip.api.TripResponse;
@@ -36,7 +37,8 @@ import pl.travelapi.trip.domain.TransportMode;
 import pl.travelapi.trip.domain.TripNotFoundException;
 
 @WebMvcTest(CommunityController.class)
-@Import({ GlobalExceptionHandler.class, SecurityConfig.class, RestSecurityExceptionHandler.class })
+@Import({ GlobalExceptionHandler.class, SecurityConfig.class, RestSecurityExceptionHandler.class,
+		NoRevokedTokensConfiguration.class })
 class CommunityControllerTest {
 
 	private static final String TRAVELERS_URL = "/api/v1/community/travelers";

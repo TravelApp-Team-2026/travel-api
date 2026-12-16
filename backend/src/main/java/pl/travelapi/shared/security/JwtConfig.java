@@ -37,7 +37,7 @@ public class JwtConfig {
 	}
 
 	@Bean
-	JwtDecoder jwtDecoder(JwtProperties properties, Clock clock) {
+	JwtDecoder jwtDecoder(JwtProperties properties, Clock clock, PasswordChangeLookup passwordChanges) {
 		NimbusJwtDecoder decoder = NimbusJwtDecoder.withSecretKey(secretKey(properties))
 			.macAlgorithm(MacAlgorithm.HS256)
 			.build();
@@ -48,7 +48,9 @@ public class JwtConfig {
 				timestamps,
 				// tokens without expiration or user id are never accepted, even if correctly signed
 				new JwtClaimValidator<Instant>(JwtClaimNames.EXP, Objects::nonNull),
-				new JwtClaimValidator<String>(JwtClaimNames.SUB, sub -> sub != null && !sub.isBlank())));
+				new JwtClaimValidator<String>(JwtClaimNames.SUB, sub -> sub != null && !sub.isBlank()),
+				// tokens issued before the last password change are revoked
+				new PasswordChangeTokenValidator(passwordChanges)));
 		return decoder;
 	}
 

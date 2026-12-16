@@ -19,7 +19,7 @@ class AuthAttemptPolicyTest {
 
 	private final MutableClock clock = new MutableClock();
 	private final AuthAttemptPolicy policy = new AuthAttemptPolicy(
-			new AuthLimitProperties(rule(3), rule(5), rule(2), 100), clock);
+			new AuthLimitProperties(rule(3), rule(5), rule(2), rule(4), 100), clock);
 
 	private static AttemptRule rule(int maxAttempts) {
 		return new AttemptRule(maxAttempts, FIFTEEN_MINUTES, FIFTEEN_MINUTES);

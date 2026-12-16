@@ -22,9 +22,11 @@ import pl.travelapi.shared.config.SecurityConfig;
 import pl.travelapi.shared.exception.GlobalExceptionHandler;
 import pl.travelapi.shared.exception.InvalidRequestException;
 import pl.travelapi.shared.security.RestSecurityExceptionHandler;
+import pl.travelapi.support.NoRevokedTokensConfiguration;
 
 @WebMvcTest(GeoController.class)
-@Import({ GlobalExceptionHandler.class, SecurityConfig.class, RestSecurityExceptionHandler.class })
+@Import({ GlobalExceptionHandler.class, SecurityConfig.class, RestSecurityExceptionHandler.class,
+		NoRevokedTokensConfiguration.class })
 class GeoControllerTest {
 
 	private static final String SEARCH_URL = "/api/v1/geo/search";

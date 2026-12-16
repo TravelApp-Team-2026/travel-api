@@ -64,3 +64,8 @@ app:
         max-attempts: 10
         window: 1h
         block-duration: 1h
+      # Wrong current passwords when changing the password, counted per user.
+      password-change-per-user:
+        max-attempts: 5
+        window: 15m
+        block-duration: 15m

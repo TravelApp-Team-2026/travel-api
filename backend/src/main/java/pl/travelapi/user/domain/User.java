@@ -7,6 +7,7 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 
 @Entity
 @Table(name = "users")
@@ -34,6 +35,9 @@ public class User {
 	@Column(name = "created_at", nullable = false)
 	private Instant createdAt;
 
+	@Column(name = "password_changed_at")
+	private Instant passwordChangedAt;
+
 	protected User() {
 	}
 
@@ -53,6 +57,15 @@ public class User {
 		this.displayName = displayName;
 		this.bio = bio;
 		this.publicProfile = publicProfile;
+	}
+
+	/**
+	 * Stores the new hash and the time of the change, cut to whole seconds like the {@code iat} claim of a token,
+	 * so that a token issued right after the change stays valid.
+	 */
+	public void changePassword(String newPasswordHash, Instant changedAt) {
+		this.passwordHash = newPasswordHash;
+		this.passwordChangedAt = changedAt.truncatedTo(ChronoUnit.SECONDS);
 	}
 
 	public Long getId() {
@@ -81,5 +94,9 @@ public class User {
 
 	public Instant getCreatedAt() {
 		return createdAt;
+	}
+
+	public Instant getPasswordChangedAt() {
+		return passwordChangedAt;
 	}
 }

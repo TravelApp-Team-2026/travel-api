@@ -65,4 +65,21 @@ class UserRepositoryIntegrationTest {
 		assertThatThrownBy(() -> userRepository.saveAndFlush(User.create(EMAIL, "other", "Ania", CREATED_AT)))
 			.isInstanceOf(DataIntegrityViolationException.class);
 	}
+
+	@Test
+	void shouldReturnThePasswordChangeTimeOnlyAfterThePasswordWasChanged() {
+		User saved = userRepository.saveAndFlush(User.create(EMAIL, "hash", "Anna", CREATED_AT));
+		assertThat(userRepository.findPasswordChangedAtById(saved.getId())).isEmpty();
+
+		saved.changePassword("new-hash", Instant.parse("2026-01-02T10:00:00.789Z"));
+		userRepository.saveAndFlush(saved);
+
+		assertThat(userRepository.findPasswordChangedAtById(saved.getId()))
+			.contains(Instant.parse("2026-01-02T10:00:00Z"));
+	}
+
+	@Test
+	void shouldReturnEmptyPasswordChangeTimeForAMissingUser() {
+		assertThat(userRepository.findPasswordChangedAtById(-1L)).isEmpty();
+	}
 }

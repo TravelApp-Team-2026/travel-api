@@ -2,6 +2,8 @@ package pl.travelapi.auth.api;
 
 import java.time.Instant;
 import pl.travelapi.auth.application.AuthService.LoginResult;
+import pl.travelapi.shared.security.AccessToken;
+import pl.travelapi.user.domain.User;
 
 /**
  * @param accessToken JWT to send as {@code Authorization: Bearer <accessToken>}
@@ -12,11 +14,15 @@ import pl.travelapi.auth.application.AuthService.LoginResult;
 public record LoginResponse(String accessToken, String tokenType, Instant expiresAt, UserSummary user) {
 
 	public static LoginResponse from(LoginResult result) {
+		return from(result.user(), result.token());
+	}
+
+	public static LoginResponse from(User user, AccessToken token) {
 		return new LoginResponse(
-				result.token().value(),
+				token.value(),
 				"Bearer",
-				result.token().expiresAt(),
-				new UserSummary(result.user().getId(), result.user().getEmail(), result.user().getDisplayName()));
+				token.expiresAt(),
+				new UserSummary(user.getId(), user.getEmail(), user.getDisplayName()));
 	}
 
 	public record UserSummary(Long id, String email, String displayName) {

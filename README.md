@@ -58,6 +58,7 @@ Authorization: Bearer <token>
 - Public: `/api/v1/auth/**` and Swagger (`/swagger-ui.html`, `/v3/api-docs`). A token sent to a public path is ignored, so an expired token kept in the app never blocks login or registration.
 - Everything else requires a valid token; otherwise the response is `401` in the format below.
 - The token carries the user id in the `sub` claim and expires after `JWT_EXPIRATION` (default `24h`). There is no refresh token: after expiry the user logs in again.
+- Changing the password (`PUT /api/v1/users/me/password`) revokes every token issued before the change: such a token gets `401`. The response of that request carries a new token for the device that made the change. The check costs one primary-key lookup per request.
 - `JWT_SECRET` (at least 32 bytes) must be set in `.env`; the application does not start without it. Tests use their own secret from `backend/src/test/resources/config/application.yml`.
 - In a controller: `@AuthenticationPrincipal Jwt jwt`, then `JwtTokenService.userId(jwt)`.
 - Log in with `POST /api/v1/auth/login` (`email`, `password`). Response:
@@ -75,6 +76,7 @@ Authorization: Bearer <token>
 - Attempt limits (in memory, counters reset when the backend restarts):
   - login: at most 5 failed attempts per e-mail and client IP address, and 20 failed attempts per client IP address, in 15 minutes. After that every login attempt from that e-mail and address (or from that address) is answered with `429` for 15 minutes, even with the correct password. A successful login clears the counter of that e-mail and address. Unknown e-mails are counted exactly like existing ones;
   - registration: at most 10 attempts per client IP address per hour (successful or not), then `429`;
+  - password change: at most 5 wrong current passwords per user in 15 minutes, then `429` for 15 minutes, even with the correct password; a correct current password clears the counter;
   - a `429` response has the usual error body (`detail`: "Zbyt wiele prób. Spróbuj ponownie za N min.") and a `Retry-After` header with the number of seconds to wait;
   - the client address is the TCP peer address; `X-Forwarded-For` is not trusted. Behind a reverse proxy this must be revisited, otherwise all users share one address;
   - limits are set in `app.auth.limits.*` in `application.yml`.
@@ -105,6 +107,17 @@ Profile of the logged-in user (token required). There is no id in the path: ever
 - the e-mail cannot be changed (an `email` field is ignored).
 
 Invalid data returns `400` with `fieldErrors` (e.g. `"displayName": "Nazwa wyświetlana nie może być pusta."`); nothing is saved then. If the account no longer exists while the token is still valid, the response is `404`.
+
+`PUT /api/v1/users/me/password` changes the password of the logged-in user:
+
+```json
+{ "currentPassword": "old-password", "newPassword": "new-password-1" }
+```
+
+- `newPassword` follows the registration rules: 8-64 characters and at most 72 bytes in UTF-8; it must differ from the current password;
+- `200`: the same body as `POST /api/v1/auth/login` (`accessToken`, `tokenType`, `expiresAt`, `user`). The app replaces its token with the new one. Every token issued earlier (other devices, a stolen token) stops working and gets `401`;
+- a wrong current password is `400` with `fieldErrors.currentPassword` ("Obecne hasło jest nieprawidłowe."), not `401`, so the app does not log the user out; the same new password is `400` with `fieldErrors.newPassword`;
+- more than 5 wrong current passwords per user in 15 minutes give `429` with `Retry-After`; if the account no longer exists, the response is `404`.
 
 ### Visited countries
 
@@ -208,7 +221,7 @@ Every error is an RFC 9457 `ProblemDetail` (`application/problem+json`). `title`
 | 404 | resource not found (`ResourceNotFoundException`) or unknown path |
 | 405 / 415 | wrong HTTP method / unsupported media type |
 | 409 | conflict, e.g. registering an e-mail that already has an account (`ConflictException`, neutral message) |
-| 429 | too many login or registration attempts (`TooManyRequestsException`), `Retry-After` header in seconds |
+| 429 | too many login, registration or password change attempts (`TooManyRequestsException`), `Retry-After` header in seconds |
 | 500 | unexpected error, generic message, no stack trace |
 
 ## UI mockups

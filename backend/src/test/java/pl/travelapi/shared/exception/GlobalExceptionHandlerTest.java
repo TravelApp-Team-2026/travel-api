@@ -38,10 +38,11 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import pl.travelapi.shared.config.SecurityConfig;
 import pl.travelapi.shared.security.RestSecurityExceptionHandler;
+import pl.travelapi.support.NoRevokedTokensConfiguration;
 
 @WebMvcTest(GlobalExceptionHandlerTest.ErrorTestController.class)
 @Import({ GlobalExceptionHandler.class, SecurityConfig.class, RestSecurityExceptionHandler.class,
-		GlobalExceptionHandlerTest.ErrorTestController.class })
+		NoRevokedTokensConfiguration.class, GlobalExceptionHandlerTest.ErrorTestController.class })
 class GlobalExceptionHandlerTest {
 
 	private final MockMvc mockMvc;

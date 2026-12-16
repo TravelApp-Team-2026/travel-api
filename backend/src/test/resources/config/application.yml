@@ -20,3 +20,5 @@ app:
         max-attempts: 100000
       registration-per-ip:
         max-attempts: 100000
+      password-change-per-user:
+        max-attempts: 100000
