@@ -14,6 +14,12 @@ class FakeProfileApi extends ProfileApi {
   bool? isPublic;
   ApiException? updateError;
   ApiException? loadError;
+  ApiException? passwordError;
+  int passwordChanges = 0;
+  String? currentPassword;
+  String? newPassword;
+  String changedToken = 'new-jwt';
+  Future<void>? passwordDelay;
 
   @override
   Future<UserProfile> getProfile() async {
@@ -46,5 +52,23 @@ class FakeProfileApi extends ProfileApi {
       isPublic: isPublic,
     );
     return profile;
+  }
+
+  @override
+  Future<String> changePassword({
+    required String currentPassword,
+    required String newPassword,
+  }) async {
+    passwordChanges++;
+    this.currentPassword = currentPassword;
+    this.newPassword = newPassword;
+    final delay = passwordDelay;
+    if (delay != null) {
+      await delay;
+    }
+    if (passwordError != null) {
+      throw passwordError!;
+    }
+    return changedToken;
   }
 }

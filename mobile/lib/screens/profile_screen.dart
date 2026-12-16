@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:travel_app/services/api_exception.dart';
 import 'package:travel_app/services/auth_session.dart';
 import 'package:travel_app/services/profile_api.dart';
@@ -244,6 +245,13 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     await ref.read(authSessionProvider.notifier).signOut();
   }
 
+  Future<void> _openChangePassword() async {
+    final changed = await context.push<bool>('/profile/password');
+    if (changed == true && mounted) {
+      _showMessage('Hasło zostało zmienione.');
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -286,7 +294,13 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-              child: _LogoutButton(onPressed: _logout),
+              child: Column(
+                children: [
+                  _ChangePasswordLink(onPressed: _openChangePassword),
+                  const SizedBox(height: 4),
+                  _LogoutButton(onPressed: _logout),
+                ],
+              ),
             ),
           ],
         );
@@ -370,7 +384,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             isLoading: _saving,
             onPressed: _save,
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 8),
+          _ChangePasswordLink(onPressed: _saving ? null : _openChangePassword),
+          const SizedBox(height: 4),
           _LogoutButton(onPressed: _saving ? null : _logout),
         ],
       ),
@@ -576,6 +592,30 @@ class _PublicSwitch extends StatelessWidget {
               ),
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ChangePasswordLink extends StatelessWidget {
+  const _ChangePasswordLink({required this.onPressed});
+
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final enabled = onPressed != null;
+    final color = context.palette.primaryPressed;
+    return TextButton(
+      onPressed: onPressed,
+      child: Text(
+        'Zmień hasło',
+        style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+          color: enabled ? color : AppColors.placeholder,
+          fontWeight: FontWeight.w700,
+          decoration: TextDecoration.underline,
+          decorationColor: enabled ? color : AppColors.placeholder,
         ),
       ),
     );

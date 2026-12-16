@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:travel_app/main.dart';
+import 'package:travel_app/screens/change_password_screen.dart';
 import 'package:travel_app/screens/profile_screen.dart';
 import 'package:travel_app/services/api_exception.dart';
 import 'package:travel_app/services/profile_api.dart';
@@ -162,6 +164,47 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('jan.kowalski@example.com'), findsOneWidget);
+  });
+
+  testWidgets('change password opens from the profile', (tester) async {
+    final api = FakeProfileApi(profile);
+    _useView(tester, const Size(360, 1400));
+    final router = GoRouter(
+      initialLocation: '/profile',
+      routes: [
+        GoRoute(
+          path: '/profile',
+          builder: (context, state) => const ProfileScreen(),
+          routes: [
+            GoRoute(
+              path: 'password',
+              builder: (context, state) => const ChangePasswordScreen(),
+            ),
+          ],
+        ),
+      ],
+    );
+    addTearDown(router.dispose);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          profileApiProvider.overrideWithValue(api),
+          statisticsApiProvider.overrideWithValue(FakeStatisticsApi()),
+          tokenStorageProvider.overrideWithValue(MemoryTokenStorage('jwt')),
+        ],
+        child: MaterialApp.router(theme: AppTheme.light, routerConfig: router),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.text('Zmień hasło'));
+    await tester.tap(find.text('Zmień hasło'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Podaj obecne hasło i wybierz nowe.'), findsOneWidget);
+    expect(find.text('Obecne hasło'), findsOneWidget);
+    expect(find.text('Nowe hasło'), findsOneWidget);
+    expect(find.text('Powtórz hasło'), findsOneWidget);
   });
 
   testWidgets('logout asks, then clears the token and returns to login', (
