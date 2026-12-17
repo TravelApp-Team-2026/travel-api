@@ -69,6 +69,25 @@ class ProfileApi {
     );
     return UserProfile.fromJson(response.data);
   }
+
+  /// Replaces the password. The response carries a new access token; older tokens stop working.
+  Future<String> changePassword({
+    required String currentPassword,
+    required String newPassword,
+  }) async {
+    final response = await _client.put<dynamic>(
+      '/api/v1/users/me/password',
+      data: {'currentPassword': currentPassword, 'newPassword': newPassword},
+    );
+    final data = response.data;
+    if (data is Map) {
+      final token = data['accessToken'] ?? data['token'];
+      if (token is String && token.isNotEmpty) {
+        return token;
+      }
+    }
+    throw const ApiException('Zmiana hasła nie zwróciła tokenu.');
+  }
 }
 
 final profileApiProvider = Provider<ProfileApi>(

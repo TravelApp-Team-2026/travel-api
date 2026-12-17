@@ -9,8 +9,7 @@ void main() {
   test('update sends PATCH /api/v1/users/me without the e-mail', () async {
     final dio = Dio();
     RequestOptions? seen;
-    dio.httpClientAdapter = _JsonAdapter(
-      '''
+    dio.httpClientAdapter = _JsonAdapter('''
       {
         "id": 1,
         "email": "jan.kowalski@example.com",
@@ -18,15 +17,11 @@ void main() {
         "bio": null,
         "isPublic": true
       }
-      ''',
-      onRequest: (options) => seen = options,
-    );
+      ''', onRequest: (options) => seen = options);
 
-    final profile = await ProfileApi(ApiClient(dio)).updateProfile(
-      displayName: '  Anna Nowak  ',
-      bio: '   ',
-      isPublic: true,
-    );
+    final profile = await ProfileApi(
+      ApiClient(dio),
+    ).updateProfile(displayName: '  Anna Nowak  ', bio: '   ', isPublic: true);
 
     expect(seen?.method, 'PATCH');
     expect(seen?.path, '/api/v1/users/me');
@@ -61,6 +56,32 @@ void main() {
     expect(profile.displayName, 'Jan Kowalski');
     expect(profile.bio, 'Lubię góry.');
     expect(profile.isPublic, isFalse);
+  });
+
+  test('change password sends PUT and reads accessToken', () async {
+    final dio = Dio();
+    RequestOptions? seen;
+    dio.httpClientAdapter = _JsonAdapter('''
+      {
+        "accessToken": "new-token",
+        "tokenType": "Bearer",
+        "expiresAt": "2026-12-16T18:00:00Z",
+        "user": { "id": 1, "email": "jan@example.com", "displayName": "Jan" }
+      }
+      ''', onRequest: (options) => seen = options);
+
+    final token = await ProfileApi(ApiClient(dio)).changePassword(
+      currentPassword: 'old-password',
+      newPassword: 'new-password',
+    );
+
+    expect(seen?.method, 'PUT');
+    expect(seen?.path, '/api/v1/users/me/password');
+    expect(seen?.data, {
+      'currentPassword': 'old-password',
+      'newPassword': 'new-password',
+    });
+    expect(token, 'new-token');
   });
 }
 

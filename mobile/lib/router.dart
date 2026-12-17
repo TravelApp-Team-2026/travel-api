@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:travel_app/screens/change_password_screen.dart';
 import 'package:travel_app/screens/login_screen.dart';
 import 'package:travel_app/screens/map_screen.dart';
 import 'package:travel_app/screens/main_shell.dart';
@@ -148,6 +149,13 @@ final goRouterProvider = Provider<GoRouter>((ref) {
               GoRoute(
                 path: '/profile',
                 builder: (context, state) => const ProfileScreen(),
+                routes: [
+                  GoRoute(
+                    path: 'password',
+                    parentNavigatorKey: rootKey,
+                    builder: (context, state) => const ChangePasswordScreen(),
+                  ),
+                ],
               ),
             ],
           ),
