@@ -27,4 +27,9 @@ public record Route(List<GeoPoint> geometry, BigDecimal distanceKm) {
 	public static Route of(List<GeoPoint> geometry, double distanceKm) {
 		return new Route(geometry, BigDecimal.valueOf(distanceKm));
 	}
+
+	/** A straight line between two points with the great-circle distance. */
+	public static Route straightLine(GeoPoint from, GeoPoint to) {
+		return of(List.of(from, to), GreatCircle.distanceKm(from, to));
+	}
 }

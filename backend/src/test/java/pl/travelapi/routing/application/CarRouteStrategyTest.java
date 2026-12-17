@@ -43,7 +43,8 @@ class CarRouteStrategyTest {
 	@Test
 	void shouldCompleteStrategiesForEveryTransportMode() {
 		RouteCalculator calculator = new RouteCalculator(List.of(new StraightLineRouteStrategy(),
-				new FlightRouteStrategy(), new CarRouteStrategy((from, to) -> Optional.empty())));
+				new FlightRouteStrategy(), new CarRouteStrategy((from, to) -> Optional.empty()),
+				new TrainRouteStrategy((from, to) -> Optional.empty())));
 
 		for (TransportMode mode : TransportMode.values()) {
 			assertThatCode(() -> calculator.calculate(mode, LEGNICA, BERLIN)).doesNotThrowAnyException();

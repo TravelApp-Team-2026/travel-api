@@ -21,7 +21,7 @@ import org.springframework.context.annotation.Import;
  * The only exception is {@code AuthLimitsIntegrationTest}: it needs low attempt limits and a clock the test
  * can move, so it deliberately gets its own context (and its own container).
  * <p>
- * Car routes come from {@link StubCarRouteProvider} instead of OSRM (see {@link StubRoutingConfiguration}).
+ * Car and train routes come from stubs instead of the routing servers (see {@link StubRoutingConfiguration}).
  */
 @Target(ElementType.TYPE)
 @Retention(RetentionPolicy.RUNTIME)
