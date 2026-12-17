@@ -17,5 +17,22 @@ services:
       retries: 10
       start_period: 30s
 
+  # Optional railway routing: started only with the "rail" profile.
+  rail:
+    profiles: [rail]
+    build: ./docker/rail-routing
+    restart: on-failure:3
+    ports:
+      - "127.0.0.1:${RAIL_ROUTING_PORT:-8989}:8989"
+    volumes:
+      - raildata:/data
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8989/info"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 60s
+
 volumes:
   pgdata:
+  raildata:

@@ -6,8 +6,8 @@ A personal travel diary app: a Spring Boot backend and a Flutter mobile app.
 
 - `backend/` - Spring Boot API
 - `mobile/` - Flutter app
-- `docker-compose.yml` - local PostgreSQL database
-- `docs/mockups/` - UI mockups, color palette and navigation map
+- `docker-compose.yml` - local PostgreSQL database and optional railway routing
+- `docker/rail-routing/` - image of the optional railway routing server
 
 ## Requirements
 
@@ -33,6 +33,37 @@ The database listens on `127.0.0.1:5432` by default; change `POSTGRES_PORT` in `
 docker compose down      # stop, data stays
 docker compose down -v   # stop and delete all data
 ```
+
+## Railway routing (optional)
+
+[OpenRailRouting](https://github.com/geofabrik/OpenRailRouting) 1.2 routes along railway tracks. It runs as the `rail` service in an optional Compose profile, so `docker compose up` without the profile starts only the database. The backend does not use it yet.
+
+The data covers Poland and the Czech Republic. You need about 3 GB of downloads and several GB of free disk space; the import uses about 1.5 GB of memory.
+
+Prepare the data once (`.env` must exist, see above):
+
+```bash
+docker compose build rail                  # build the server from the v1.2 sources
+docker compose run --rm rail download      # download both countries from Geofabrik and verify checksums
+docker compose run --rm rail filter        # keep only railways (w/railway), merge, delete the full files
+docker compose run --rm rail import        # build the routing graph
+```
+
+Start and check it:
+
+```bash
+docker compose up -d --wait rail
+curl "http://localhost:8989/route?point=52.2288,21.0032&point=50.0672,19.9474&profile=all_tracks_1435&points_encoded=false&instructions=false"
+```
+
+- Points in the request are `latitude,longitude`; the returned geometry (`paths[0].points.coordinates`) is `[longitude, latitude]`; `paths[0].distance` is in metres.
+- A point outside the data or far from any track gives `400` ("Cannot find point").
+- The port is `127.0.0.1:8989`; change `RAIL_ROUTING_PORT` in `.env` if it is taken.
+- Downloads and the graph are kept in the `raildata` volume, never in the repository. To refresh the data, run `download`, `filter` and `import` again, then `docker compose restart rail`.
+
+Stop it with `docker compose --profile rail down` (plain `docker compose down` leaves this service running). To delete only the railway data afterwards: `docker volume rm travel-api_raildata`.
+
+OpenRailRouting is licensed under Apache-2.0. Map data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, available under the ODbL; show this attribution wherever the routes are displayed.
 
 ## Backend
 
