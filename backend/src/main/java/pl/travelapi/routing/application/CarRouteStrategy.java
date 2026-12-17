@@ -1,12 +1,10 @@
 package pl.travelapi.routing.application;
 
 import java.util.EnumSet;
-import java.util.List;
 import java.util.Set;
 import org.springframework.stereotype.Component;
 import pl.travelapi.routing.domain.CarRouteProvider;
 import pl.travelapi.routing.domain.GeoPoint;
-import pl.travelapi.routing.domain.GreatCircle;
 import pl.travelapi.routing.domain.Route;
 import pl.travelapi.routing.domain.RouteStrategy;
 import pl.travelapi.trip.domain.TransportMode;
@@ -31,10 +29,6 @@ public class CarRouteStrategy implements RouteStrategy {
 
 	@Override
 	public Route calculate(GeoPoint from, GeoPoint to) {
-		return carRouteProvider.findRoute(from, to).orElseGet(() -> straightLine(from, to));
-	}
-
-	private static Route straightLine(GeoPoint from, GeoPoint to) {
-		return Route.of(List.of(from, to), GreatCircle.distanceKm(from, to));
+		return carRouteProvider.findRoute(from, to).orElseGet(() -> Route.straightLine(from, to));
 	}
 }

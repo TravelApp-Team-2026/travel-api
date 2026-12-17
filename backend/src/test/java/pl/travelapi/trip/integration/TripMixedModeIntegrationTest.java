@@ -20,6 +20,7 @@ import pl.travelapi.routing.domain.GeoPoint;
 import pl.travelapi.routing.domain.Route;
 import pl.travelapi.support.IntegrationTest;
 import pl.travelapi.support.StubCarRouteProvider;
+import pl.travelapi.support.StubTrainRouteProvider;
 import pl.travelapi.trip.infrastructure.TripRepository;
 import pl.travelapi.user.infrastructure.UserRepository;
 
@@ -38,6 +39,10 @@ class TripMixedModeIntegrationTest {
 	private static final Route ROAD_KRAKOW_BERLIN =
 			Route.of(List.of(KRAKOW, new GeoPoint(51.11, 17.03), BERLIN), 574.32);
 
+	/** Railway route Krakow - Berlin returned by the routing stub in place of OpenRailRouting. */
+	private static final Route RAIL_KRAKOW_BERLIN =
+			Route.of(List.of(KRAKOW, new GeoPoint(51.76, 19.46), BERLIN), 601.45);
+
 	/*
 	 * Great-circle distances (sphere with the mean Earth radius 6371.0088 km), computed independently with
 	 * the spherical Vincenty formula: Berlin - Paris 877.091 km, Paris - Warsaw 1366.409 km. Saved with
@@ -51,16 +56,18 @@ class TripMixedModeIntegrationTest {
 	private final TripRepository tripRepository;
 	private final UserRepository userRepository;
 	private final StubCarRouteProvider carRoutes;
+	private final StubTrainRouteProvider trainRoutes;
 
 	private String bearer;
 
 	@Autowired
 	TripMixedModeIntegrationTest(MockMvc mockMvc, TripRepository tripRepository, UserRepository userRepository,
-			StubCarRouteProvider carRoutes) {
+			StubCarRouteProvider carRoutes, StubTrainRouteProvider trainRoutes) {
 		this.mockMvc = mockMvc;
 		this.tripRepository = tripRepository;
 		this.userRepository = userRepository;
 		this.carRoutes = carRoutes;
+		this.trainRoutes = trainRoutes;
 	}
 
 	@BeforeEach
@@ -71,6 +78,7 @@ class TripMixedModeIntegrationTest {
 	@AfterEach
 	void cleanUp() {
 		carRoutes.reset();
+		trainRoutes.reset();
 		tripRepository.deleteAll();
 		userRepository.deleteAll();
 	}
@@ -133,6 +141,25 @@ class TripMixedModeIntegrationTest {
 		assertThat(decimalAt(created, "$.segments[0].distanceKm")).isEqualByComparingTo(TRAIN_PARIS_WARSAW_KM);
 		assertThat(decimalAt(created, "$.totalDistanceKm")).isEqualByComparingTo(
 				decimalAt(created, "$.segments[0].distanceKm").add(decimalAt(created, "$.segments[1].distanceKm")));
+	}
+
+	@Test
+	void shouldSaveRailwayRouteOfTrainLeg() throws Exception {
+		trainRoutes.willReturn(KRAKOW, BERLIN, RAIL_KRAKOW_BERLIN);
+
+		String created = mockMvc.perform(post(TRIPS_URL).header(HttpHeaders.AUTHORIZATION, bearer)
+				.contentType(MediaType.APPLICATION_JSON)
+				.content(tripBody(List.of(KRAKOW, BERLIN), List.of("TRAIN"))))
+			.andExpect(status().isCreated())
+			.andExpect(jsonPath("$.segments[0].geometry.length()").value(3))
+			.andExpect(jsonPath("$.segments[0].geometry[1].latitude").value(51.76))
+			.andExpect(jsonPath("$.segments[0].geometry[1].longitude").value(19.46))
+			.andReturn()
+			.getResponse()
+			.getContentAsString();
+
+		assertThat(decimalAt(created, "$.segments[0].distanceKm")).isEqualByComparingTo(RAIL_KRAKOW_BERLIN.distanceKm());
+		assertThat(decimalAt(created, "$.totalDistanceKm")).isEqualByComparingTo(RAIL_KRAKOW_BERLIN.distanceKm());
 	}
 
 	private static BigDecimal decimalAt(String json, String path) {

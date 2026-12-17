@@ -43,6 +43,14 @@ app:
       max-queue-wait: 5s
       # A stop farther than this from the nearest road counts as "no route".
       max-snap-distance-meters: 10000
+    rail:
+      # Optional own server ("docker compose up -d --wait rail"). Without it train legs are straight lines.
+      base-url: ${RAIL_ROUTING_BASE_URL:http://localhost:8989}
+      user-agent: "TravelApi/1.0 (+https://github.com/TravelApp-Team-2026/travel-api)"
+      profile: all_tracks_1435
+      # Short on purpose: a server that is not running must not slow down saving a trip.
+      connect-timeout: 500ms
+      read-timeout: 5s
   auth:
     limits:
       # Attempts are counted in memory per key and the counters are lost on restart.

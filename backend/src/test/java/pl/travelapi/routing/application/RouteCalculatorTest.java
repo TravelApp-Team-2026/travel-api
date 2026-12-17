@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 import pl.travelapi.routing.domain.GeoPoint;
@@ -16,11 +17,11 @@ class RouteCalculatorTest {
 	private static final GeoPoint KRAKOW = new GeoPoint(50.0647, 19.9450);
 	private static final GeoPoint BERLIN = new GeoPoint(52.5200, 13.4050);
 
-	private final RouteCalculator calculator =
-			new RouteCalculator(List.of(new StraightLineRouteStrategy(), new FlightRouteStrategy()));
+	private final RouteCalculator calculator = new RouteCalculator(List.of(new StraightLineRouteStrategy(),
+			new FlightRouteStrategy(), new TrainRouteStrategy((from, to) -> Optional.empty())));
 
 	@Test
-	void shouldUseStraightLineForTrainAndOther() {
+	void shouldUseStraightLineForOtherAndForTrainWithoutRailwayRoute() {
 		assertThat(calculator.calculate(TransportMode.TRAIN, KRAKOW, BERLIN).geometry()).hasSize(2);
 		assertThat(calculator.calculate(TransportMode.OTHER, KRAKOW, BERLIN).geometry()).hasSize(2);
 	}
@@ -56,7 +57,8 @@ class RouteCalculatorTest {
 			}
 		};
 
-		assertThatThrownBy(() -> new RouteCalculator(List.of(new StraightLineRouteStrategy(), anotherTrain)))
+		assertThatThrownBy(() -> new RouteCalculator(
+				List.of(new TrainRouteStrategy((from, to) -> Optional.empty()), anotherTrain)))
 			.isInstanceOf(IllegalStateException.class)
 			.hasMessageContaining("TRAIN");
 	}

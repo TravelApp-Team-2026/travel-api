@@ -18,8 +18,8 @@ class StraightLineRouteStrategyTest {
 	private final StraightLineRouteStrategy strategy = new StraightLineRouteStrategy();
 
 	@Test
-	void shouldSupportTrainAndOther() {
-		assertThat(strategy.supportedModes()).containsExactlyInAnyOrder(TransportMode.TRAIN, TransportMode.OTHER);
+	void shouldSupportOnlyOther() {
+		assertThat(strategy.supportedModes()).containsExactly(TransportMode.OTHER);
 	}
 
 	@Test
