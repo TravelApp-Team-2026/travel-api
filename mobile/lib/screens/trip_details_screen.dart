@@ -421,6 +421,7 @@ class _TripDetailsScreenState extends ConsumerState<TripDetailsScreen> {
         AppMap(
           key: const Key('trip-details-map'),
           mapController: _mapController,
+          showTransitousAttribution: hasTrainLeg(_legs),
           onMapReady: () {
             _mapReady = true;
             _fitIfReady();

@@ -186,6 +186,43 @@ void main() {
     );
   });
 
+  test('mapLegsFromTrip draws a train along its stored tracks', () {
+    const tracks = [
+      LatLng(51.1, 17.03),
+      LatLng(51.6, 18.9),
+      LatLng(52.23, 21.0),
+    ];
+    final trip = TripDetails(
+      id: 1,
+      title: 'Test',
+      startDate: DateTime(2026, 8, 12),
+      totalDistanceKm: 1,
+      waypoints: const [_legnica, _prague],
+      legs: const [TripLeg(mode: TransportMode.train, geometry: tracks)],
+    );
+
+    final legs = mapLegsFromTrip(trip);
+
+    expect(legs.single.mode, TransportMode.train);
+    expect(legs.single.points, tracks);
+  });
+
+  test('hasTrainLeg tells whether any leg is a train', () {
+    const line = [LatLng(0, 0), LatLng(1, 1)];
+    expect(
+      hasTrainLeg(const [
+        MapLeg(mode: TransportMode.car, points: line),
+        MapLeg(mode: TransportMode.train, points: line),
+      ]),
+      isTrue,
+    );
+    expect(
+      hasTrainLeg(const [MapLeg(mode: TransportMode.plane, points: line)]),
+      isFalse,
+    );
+    expect(hasTrainLeg(const []), isFalse);
+  });
+
   test('numberedStopsFromTrip merges return visits into one marker', () {
     final trip = TripDetails(
       id: 1,

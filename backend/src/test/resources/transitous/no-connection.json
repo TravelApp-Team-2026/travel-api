@@ -1,0 +1,14 @@
+{
+ "requestParameters": {},
+ "debugOutput": {},
+ "from": {
+  "name": "START"
+ },
+ "to": {
+  "name": "END"
+ },
+ "direct": [],
+ "itineraries": [],
+ "previousPageCursor": "",
+ "nextPageCursor": ""
+}

@@ -1,6 +1,7 @@
 package pl.travelapi.routing.infrastructure;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.hamcrest.Matchers.startsWith;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
@@ -31,6 +32,7 @@ import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.test.web.client.ResponseCreator;
 import org.springframework.web.client.RestClient;
 import pl.travelapi.routing.domain.GeoPoint;
+import pl.travelapi.routing.domain.NoRailRouteException;
 import pl.travelapi.routing.domain.Route;
 
 @ExtendWith(OutputCaptureExtension.class)
@@ -102,7 +104,7 @@ class OpenRailRoutingTrainRouteProviderTest {
 	}
 
 	@Test
-	void shouldReturnEmptyAndNotLogCoordinatesWhenPointIsFarFromTracks(CapturedOutput output) {
+	void shouldThrowAndNotLogCoordinatesWhenPointIsFarFromTracks(CapturedOutput output) {
 		respondWith(withBadRequest()
 			.contentType(MediaType.APPLICATION_JSON)
 			.body("""
@@ -111,8 +113,32 @@ class OpenRailRoutingTrainRouteProviderTest {
 					   "point_index":1}]}
 					"""));
 
+		assertThatThrownBy(() -> provider.findRoute(WROCLAW, BERLIN)).isInstanceOf(NoRailRouteException.class);
+		assertThat(output).doesNotContain("52.52");
+	}
+
+	@Test
+	void shouldThrowWhenTracksAreNotConnected() {
+		respondWith(withBadRequest()
+			.contentType(MediaType.APPLICATION_JSON)
+			.body("""
+					{"message":"Connection between locations not found",
+					 "hints":[{"details":"com.graphhopper.util.exceptions.ConnectionNotFoundException"}]}
+					"""));
+
+		assertThatThrownBy(() -> provider.findRoute(WROCLAW, BERLIN)).isInstanceOf(NoRailRouteException.class);
+	}
+
+	@Test
+	void shouldReturnEmptyOnOtherBadRequest(CapturedOutput output) {
+		respondWith(withBadRequest()
+			.contentType(MediaType.APPLICATION_JSON)
+			.body("""
+					{"message":"The requested profile 'all_tracks_1435' does not exist"}
+					"""));
+
 		assertThat(provider.findRoute(WROCLAW, BERLIN)).isEmpty();
-		assertThat(output).contains("using a straight line").doesNotContain("52.52");
+		assertThat(output).contains("using a straight line");
 	}
 
 	@Test

@@ -98,6 +98,54 @@ void main() {
     expect(launcher.launched, [osmAttributionUri.toString()]);
   });
 
+  testWidgets('Transitous credit is shown only for maps with train routes', (
+    tester,
+  ) async {
+    Future<void> pumpMap({required bool train}) async {
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [silentMapTilesOverride],
+          child: MaterialApp(
+            theme: AppTheme.light,
+            home: Scaffold(body: AppMap(showTransitousAttribution: train)),
+          ),
+        ),
+      );
+      await tester.pump(appMapTileThrottle);
+    }
+
+    await pumpMap(train: false);
+    expect(find.text(transitousAttribution), findsNothing);
+    expect(find.text(osmAttribution), findsOneWidget);
+
+    await pumpMap(train: true);
+    expect(find.text(transitousAttribution), findsOneWidget);
+    expect(find.text(osmAttribution), findsOneWidget);
+  });
+
+  testWidgets('Transitous credit opens its data sources page', (tester) async {
+    final launcher = RecordingUrlLauncher();
+    final previous = UrlLauncherPlatform.instance;
+    UrlLauncherPlatform.instance = launcher;
+    addTearDown(() => UrlLauncherPlatform.instance = previous);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [silentMapTilesOverride],
+        child: MaterialApp(
+          theme: AppTheme.light,
+          home: const Scaffold(body: AppMap(showTransitousAttribution: true)),
+        ),
+      ),
+    );
+    await tester.pump(appMapTileThrottle);
+
+    await tester.tap(find.byKey(const Key('transitous-attribution')));
+    await tester.pump();
+
+    expect(launcher.launched, [transitousSourcesUri.toString()]);
+  });
+
   testWidgets('each AppMap owns its own tile provider', (tester) async {
     await tester.pumpWidget(
       ProviderScope(

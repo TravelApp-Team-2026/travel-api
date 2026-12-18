@@ -10,8 +10,9 @@ import pl.travelapi.routing.domain.TrainRouteProvider;
 import pl.travelapi.trip.domain.TransportMode;
 
 /**
- * Train legs: the route along railway tracks. When no railway route can be obtained, the leg becomes
- * a straight line with the great-circle distance, so a trip can always be saved.
+ * Train legs: the route along railway tracks. When the tracks do not connect the stops, the provider throws
+ * {@link pl.travelapi.routing.domain.NoRailRouteException}. When the routing service cannot answer at all, the
+ * leg becomes a straight line with the great-circle distance.
  */
 @Component
 public class TrainRouteStrategy implements RouteStrategy {

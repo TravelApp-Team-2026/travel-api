@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:travel_app/screens/place_search_screen.dart';
 import 'package:travel_app/screens/trip_editor_screen.dart';
+import 'package:travel_app/services/api_exception.dart';
 import 'package:travel_app/services/place_search_api.dart';
 import 'package:travel_app/services/trips_api.dart';
 import 'package:travel_app/theme/app_theme.dart';
@@ -249,6 +250,58 @@ void main() {
     expect(find.text('Zapisuję…'), findsOneWidget);
 
     await tester.pumpAndSettle();
+  });
+
+  testWidgets('a route error from the server is shown once, at the route', (
+    tester,
+  ) async {
+    const noTracks =
+        'Między „Legnica” a „Berlin” nie ma połączenia po torach. '
+        'Wybierz inny środek transportu albo przystanki bliżej linii kolejowej.';
+    final trips = FakeTripsApi()
+      ..saveError = const ApiException(
+        'Przesłane dane są nieprawidłowe.',
+        fieldErrors: {'segments': noTracks},
+        statusCode: 400,
+      );
+    await _pumpEditor(
+      tester,
+      trips: trips,
+      places: FakePlaceSearchApi(results: [_legnica, _berlin]),
+    );
+
+    await tester.enterText(find.byType(TextField).first, 'Śląsk');
+    await _addStop(tester, 'Legnica');
+    await _addStop(tester, 'Berlin');
+    await tester.tap(find.text('Zapisz podróż'));
+    await tester.pumpAndSettle();
+
+    expect(find.text(noTracks), findsOneWidget);
+    expect(find.text('Przesłane dane są nieprawidłowe.'), findsNothing);
+  });
+
+  testWidgets('an error without a field of the form is shown under it', (
+    tester,
+  ) async {
+    final trips = FakeTripsApi()
+      ..saveError = const ApiException(
+        'Przesłane dane są nieprawidłowe.',
+        fieldErrors: {'segments[0].transportMode': 'Wybierz środek transportu.'},
+        statusCode: 400,
+      );
+    await _pumpEditor(
+      tester,
+      trips: trips,
+      places: FakePlaceSearchApi(results: [_legnica, _berlin]),
+    );
+
+    await tester.enterText(find.byType(TextField).first, 'Śląsk');
+    await _addStop(tester, 'Legnica');
+    await _addStop(tester, 'Berlin');
+    await tester.tap(find.text('Zapisz podróż'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Przesłane dane są nieprawidłowe.'), findsOneWidget);
   });
 
   testWidgets('save sends the ordered stops and modes', (tester) async {

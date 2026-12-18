@@ -13,6 +13,9 @@ app:
     rail:
       # Same as above: integration tests use StubTrainRouteProvider, and nothing listens here.
       base-url: http://localhost:1
+    transitous:
+      # Same as above: integration tests use StubTrainRouteProvider, and nothing listens here.
+      base-url: http://localhost:1
   auth:
     limits:
       # The shared test context sends every request from 127.0.0.1, so normal tests must never hit a limit.

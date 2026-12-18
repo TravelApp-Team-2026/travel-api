@@ -6,8 +6,8 @@ A personal travel diary app: a Spring Boot backend and a Flutter mobile app.
 
 - `backend/` - Spring Boot API
 - `mobile/` - Flutter app
-- `docker-compose.yml` - local PostgreSQL database and optional railway routing
-- `docker/rail-routing/` - image of the optional railway routing server
+- `docker-compose.yml` - local PostgreSQL database and the optional railway routing server
+- `docker/rail-routing/` - image of the optional railway routing server (train routes come from Transitous by default)
 
 ## Requirements
 
@@ -34,9 +34,34 @@ docker compose down      # stop, data stays
 docker compose down -v   # stop and delete all data
 ```
 
-## Railway routing (optional)
+## Train routes
 
-[OpenRailRouting](https://github.com/geofabrik/OpenRailRouting) 1.2 routes along railway tracks. It runs as the `rail` service in an optional Compose profile, so `docker compose up` without the profile starts only the database. The backend uses it for `TRAIN` legs when it is running.
+`TRAIN` legs follow the railway tracks. The backend gets them from one of two sources, chosen with `TRAIN_ROUTE_PROVIDER` (`app.routing.train-provider`):
+
+- `transitous` (default): the external service [Transitous](https://transitous.org). Nothing has to run or be stored on our server.
+- `openrailrouting`: an own [OpenRailRouting](https://github.com/geofabrik/OpenRailRouting) server, see [Railway routing server](#railway-routing-server-optional) below.
+
+### Transitous
+
+[Transitous](https://transitous.org) is a free, community-run public transport router (MOTIS) that works on published timetables. The backend asks it for a train connection between the two stops and saves the shape of its trains.
+
+- The search is for an ordinary weekday in the near future (the next Tuesday, Wednesday or Thursday, 09:00 UTC), not the date of the trip: timetables of past days are not available. With no connection, it tries once more a week later.
+- Only trains (`transitModes=RAIL`). Of the connections found, the one with the fewest transfers is used; only its train legs are kept, without walking to and from the stations, so the line starts and ends at the stations. The distance is measured along this line.
+- Stops are often city centres: up to `max-station-access` (60 min by default) is allowed to get to the first station and from the last one.
+- No train connection on both days: the trip is not saved; the response is `400` with `fieldErrors.segments` ("Między „Kraków” a „X” nie ma połączenia po torach. Wybierz inny środek transportu albo przystanki bliżej linii kolejowej.").
+- Transitous not reachable, a timeout, an error answer or too many waiting requests: the leg is saved as a straight line and the backend logs a warning, as for car routes.
+- Requests are at least 1 s apart (`min-request-interval`) and carry a `User-Agent` with the app name and a contact. Tests never call the real service.
+- A connection exists only where Transitous has timetables: a railway without published timetables gives no route.
+
+Conditions of the [usage policy](https://transitous.org/api/) that the project must meet:
+
+- the code is open source and the project is not commercial;
+- no more than about 720 route requests a day without contacting the Transitous team;
+- the app links to the Transitous [data sources](https://transitous.org/sources/) in a visible place and follows the OpenStreetMap attribution guidelines. Maps that show a train route add the link "Trasy kolejowe: Transitous" next to the OSM credit.
+
+## Railway routing server (optional)
+
+Used only with `TRAIN_ROUTE_PROVIDER=openrailrouting`. [OpenRailRouting](https://github.com/geofabrik/OpenRailRouting) 1.2 routes along railway tracks. It runs as the `rail` service in an optional Compose profile, so `docker compose up` without the profile starts only the database.
 
 The data covers Poland and the Czech Republic. You need about 3 GB of downloads and several GB of free disk space; the import uses about 1.5 GB of memory.
 
@@ -61,10 +86,11 @@ curl "http://localhost:8989/route?point=52.2288,21.0032&point=50.0672,19.9474&pr
 - The port is `127.0.0.1:8989`; change `RAIL_ROUTING_PORT` in `.env` if it is taken.
 - Downloads and the graph are kept in the `raildata` volume, never in the repository. To refresh the data, run `download`, `filter` and `import` again, then `docker compose restart rail`.
 
-How the backend uses it:
+How the backend uses it (with `TRAIN_ROUTE_PROVIDER=openrailrouting`):
 
 - The address comes from `RAIL_ROUTING_BASE_URL` (default `http://localhost:8989`). If you change `RAIL_ROUTING_PORT`, set this variable to the new address too.
-- When there is no railway route (the service is not running, a timeout, an error, a stop far from any track or outside the data), the leg is saved as a straight line with the great-circle distance and the backend logs a warning. Saving a trip never fails because of this service.
+- A stop far from any track or outside the data, or tracks that are not connected: the trip is not saved, with the same `400` as for Transitous.
+- The service is not running, a timeout or another error: the leg is saved as a straight line with the great-circle distance and the backend logs a warning.
 - Trips saved earlier keep their straight train legs until that leg changes. Train kilometres in the statistics become track kilometres for new or changed legs.
 
 Stop it with `docker compose --profile rail down` (plain `docker compose down` leaves this service running). To delete only the railway data afterwards: `docker volume rm travel-api_raildata`.

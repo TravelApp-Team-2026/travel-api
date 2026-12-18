@@ -1,6 +1,7 @@
 package pl.travelapi.trip.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.entry;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -11,11 +12,14 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import pl.travelapi.routing.application.RouteCalculator;
 import pl.travelapi.routing.domain.GeoPoint;
+import pl.travelapi.routing.domain.NoRailRouteException;
 import pl.travelapi.routing.domain.Route;
+import pl.travelapi.shared.exception.InvalidRequestException;
 import pl.travelapi.trip.api.SaveTripRequest;
 import pl.travelapi.trip.api.SegmentRequest;
 import pl.travelapi.trip.api.WaypointRequest;
@@ -83,6 +87,18 @@ class TripRouteServiceTest {
 	}
 
 	@Test
+	void shouldRejectTrainLegWithoutWayAlongTracks() {
+		when(routeCalculator.calculate(TransportMode.TRAIN, WARSAW, BERLIN)).thenThrow(new NoRailRouteException());
+
+		assertThatThrownBy(() -> service.routesFor(request(List.of(KRAKOW, WARSAW, BERLIN), TransportMode.CAR,
+				TransportMode.TRAIN), Map.of(new TripLeg(TransportMode.CAR, KRAKOW, WARSAW), route(KRAKOW, WARSAW, 293.41))))
+			.isInstanceOfSatisfying(InvalidRequestException.class, e -> {
+				assertThat(e.field()).isEqualTo("segments");
+				assertThat(e.getMessage()).startsWith("Między „Stop 1” a „Stop 2” nie ma połączenia po torach.");
+			});
+	}
+
+	@Test
 	void shouldReadStoredRoutesAndSkipLegsWithoutGeometry() {
 		User owner = User.create("anna@example.com", "hash", "Anna", Instant.parse("2026-01-01T10:00:00Z"));
 		Trip trip = Trip.create(owner, "Europe", null, LocalDate.of(2026, 5, 1), null);
@@ -108,8 +124,9 @@ class TripRouteServiceTest {
 	}
 
 	private static SaveTripRequest request(List<GeoPoint> stops, TransportMode... modes) {
-		List<WaypointRequest> waypoints = stops.stream()
-			.map(point -> new WaypointRequest("Stop", point.latitude(), point.longitude(), "PL", "Polska"))
+		List<WaypointRequest> waypoints = IntStream.range(0, stops.size())
+			.mapToObj(index -> new WaypointRequest("Stop " + index, stops.get(index).latitude(),
+					stops.get(index).longitude(), "PL", "Polska"))
 			.toList();
 		List<SegmentRequest> segments = Stream.of(modes).map(SegmentRequest::new).toList();
 		return new SaveTripRequest("Europe", null, LocalDate.of(2026, 5, 1), null, waypoints, segments);

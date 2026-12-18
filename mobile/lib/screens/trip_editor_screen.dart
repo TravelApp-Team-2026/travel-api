@@ -301,6 +301,16 @@ class _TripEditorScreenState extends ConsumerState<TripEditorScreen> {
     );
   }
 
+  /// Server field errors that the form shows next to a field.
+  static const _fieldsWithErrors = {
+    'title',
+    'startDate',
+    'endDate',
+    'description',
+    'waypoints',
+    'segments',
+  };
+
   Future<void> _save() async {
     if (_saving || !_validate()) {
       return;
@@ -338,7 +348,12 @@ class _TripEditorScreenState extends ConsumerState<TripEditorScreen> {
             error.fieldErrors['waypoints'] ??
             error.fieldErrors['segments'] ??
             _routeError;
-        _formError = error.message;
+        // An error shown at its field already says what is wrong: the general
+        // "invalid data" message under the form would only repeat it.
+        final shownAtField = _fieldsWithErrors.any(
+          error.fieldErrors.containsKey,
+        );
+        _formError = shownAtField ? null : error.message;
       });
     }
   }

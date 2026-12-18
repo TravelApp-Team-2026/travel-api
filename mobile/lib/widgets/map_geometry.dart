@@ -79,8 +79,8 @@ class _StopGroup {
 }
 
 /// Turns saved trip segments into map lines. API geometry is the source of
-/// truth for roads. Plane always gets a display arc from the endpoints so the
-/// bulge stays visible. Train and other fall back to a straight pair.
+/// truth for roads and railway tracks. Plane always gets a display arc from the
+/// endpoints so the bulge stays visible. Other is a straight pair.
 List<MapLeg> mapLegsFromTrip(TripDetails trip) {
   return mapLegsFrom(waypoints: trip.waypoints, legs: trip.legs);
 }
@@ -112,10 +112,10 @@ List<LatLng> _pointsFor(TripLeg leg, LatLng from, LatLng to) {
   final geometry = leg.geometry;
   switch (leg.mode) {
     case TransportMode.car:
+    case TransportMode.train:
       return simplifyLine(geometry.length >= 2 ? geometry : [from, to]);
     case TransportMode.plane:
       return planeArc(from, to);
-    case TransportMode.train:
     case TransportMode.other:
       if (geometry.length >= 2) {
         return [geometry.first, geometry.last];
@@ -123,6 +123,11 @@ List<LatLng> _pointsFor(TripLeg leg, LatLng from, LatLng to) {
       return [from, to];
   }
 }
+
+/// Whether any of [legs] is a train: its line comes from Transitous, which must
+/// then be credited next to the map.
+bool hasTrainLeg(Iterable<MapLeg> legs) =>
+    legs.any((leg) => leg.mode == TransportMode.train);
 
 /// Drops intermediate road points that do not change the shape on the map.
 List<LatLng> simplifyLine(List<LatLng> points) {

@@ -437,6 +437,7 @@ class _MapScreenState extends ConsumerState<MapScreen> {
         AppMap(
           key: const Key('global-map'),
           mapController: _controller,
+          showTransitousAttribution: hasTrainLeg(_legs),
           minZoom: 0,
           cameraConstraint: const CameraConstraint.containLatitude(),
           onMapReady: () {

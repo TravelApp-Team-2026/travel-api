@@ -16,6 +16,12 @@ const osmAttribution = '© OpenStreetMap contributors';
 
 final osmAttributionUri = Uri.https('www.openstreetmap.org', '/copyright');
 
+/// Transitous asks for a visible link to its data sources wherever its train
+/// routes are shown.
+const transitousAttribution = 'Trasy kolejowe: Transitous';
+
+final transitousSourcesUri = Uri.https('transitous.org', '/sources/');
+
 /// Geometric centre of Poland — a sensible default before a trip is fitted.
 const appMapDefaultCenter = LatLng(52.069167, 19.480556);
 
@@ -76,6 +82,7 @@ class AppMap extends ConsumerStatefulWidget {
     this.onTap,
     this.onPointerDown,
     this.onPointerUp,
+    this.showTransitousAttribution = false,
   });
 
   final MapController? mapController;
@@ -94,6 +101,10 @@ class AppMap extends ConsumerStatefulWidget {
   final TapCallback? onTap;
   final PointerDownCallback? onPointerDown;
   final PointerUpCallback? onPointerUp;
+
+  /// Adds the Transitous credit next to the OSM one: set it when the map shows
+  /// a train route.
+  final bool showTransitousAttribution;
 
   @override
   ConsumerState<AppMap> createState() => _AppMapState();
@@ -147,69 +158,107 @@ class _AppMapState extends ConsumerState<AppMap> {
           tileProvider: _tileProvider,
         ),
         ...widget.children,
-        const OsmAttribution(),
+        OsmAttribution(showTransitous: widget.showTransitousAttribution),
       ],
     );
   }
 }
 
 /// OSM credit. Required wherever their tiles are shown, including the login banner.
+/// With [showTransitous] it also credits Transitous for the train routes.
 class OsmAttribution extends StatelessWidget {
   const OsmAttribution({
     super.key,
     this.safeArea = true,
     this.padding = const EdgeInsets.all(8),
+    this.showTransitous = false,
   });
 
   /// Full-screen maps sit under the home indicator. A banner at the top does not.
   final bool safeArea;
   final EdgeInsets padding;
+  final bool showTransitous;
 
   @override
   Widget build(BuildContext context) {
     final chip = Padding(
       padding: padding,
-      child: Link(
-        uri: osmAttributionUri,
-        target: LinkTarget.blank,
-        builder: (context, followLink) {
-          return MouseRegion(
-            cursor: SystemMouseCursors.click,
-            child: GestureDetector(
-              key: const Key('osm-attribution'),
-              onTap: followLink,
-              child: Semantics(
-                link: true,
-                button: true,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: AppColors.surface.withValues(alpha: 0.96),
+          borderRadius: const BorderRadius.all(Radius.circular(4)),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+          // One credit per line: both in one line do not fit a narrow phone.
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              _AttributionLink(
+                key: const Key('osm-attribution'),
+                uri: osmAttributionUri,
                 label: osmAttribution,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: AppColors.surface.withValues(alpha: 0.96),
-                    borderRadius: const BorderRadius.all(Radius.circular(4)),
-                  ),
-                  child: const Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                    child: Text(
-                      osmAttribution,
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w400,
-                        color: AppColors.text,
-                        decoration: TextDecoration.underline,
-                        decorationColor: AppColors.text,
-                      ),
-                    ),
-                  ),
-                ),
               ),
-            ),
-          );
-        },
+              if (showTransitous)
+                _AttributionLink(
+                  key: const Key('transitous-attribution'),
+                  uri: transitousSourcesUri,
+                  label: transitousAttribution,
+                ),
+            ],
+          ),
+        ),
       ),
     );
     return Align(
       alignment: Alignment.bottomRight,
       child: safeArea ? SafeArea(child: chip) : chip,
+    );
+  }
+}
+
+const _attributionStyle = TextStyle(
+  fontSize: 11,
+  fontWeight: FontWeight.w400,
+  color: AppColors.text,
+);
+
+class _AttributionLink extends StatelessWidget {
+  const _AttributionLink({
+    required super.key,
+    required this.uri,
+    required this.label,
+  });
+
+  final Uri uri;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return Link(
+      uri: uri,
+      target: LinkTarget.blank,
+      builder: (context, followLink) {
+        return MouseRegion(
+          cursor: SystemMouseCursors.click,
+          child: GestureDetector(
+            onTap: followLink,
+            child: Semantics(
+              link: true,
+              button: true,
+              label: label,
+              child: Text(
+                label,
+                style: _attributionStyle.copyWith(
+                  decoration: TextDecoration.underline,
+                  decorationColor: AppColors.text,
+                ),
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 }

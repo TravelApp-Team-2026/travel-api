@@ -1,0 +1,208 @@
+{
+ "requestParameters": {},
+ "debugOutput": {
+  "execute_time": 31
+ },
+ "from": {
+  "name": "START",
+  "lat": 50.0619474,
+  "lon": 19.9368564
+ },
+ "to": {
+  "name": "END",
+  "lat": 52.2333742,
+  "lon": 21.0711489
+ },
+ "direct": [],
+ "itineraries": [
+  {
+   "duration": 17280,
+   "startTime": "2026-12-21T10:43:00Z",
+   "endTime": "2026-12-21T15:31:00Z",
+   "transfers": 1,
+   "legs": [
+    {
+     "mode": "WALK",
+     "duration": 1320,
+     "startTime": "2026-12-21T10:43:00Z",
+     "endTime": "2026-12-21T11:05:00Z",
+     "from": {
+      "name": "START",
+      "lat": 50.0619474,
+      "lon": 19.9368564
+     },
+     "to": {
+      "name": "Kraków Główny",
+      "lat": 50.068417000000004,
+      "lon": 19.947432999999997
+     },
+     "legGeometry": {
+      "points": "cbpn~Aiaz_e@}wKyxS",
+      "precision": 6,
+      "length": 2
+     }
+    },
+    {
+     "mode": "REGIONAL_RAIL",
+     "duration": 3840,
+     "startTime": "2026-12-21T11:05:00Z",
+     "endTime": "2026-12-21T12:09:00Z",
+     "from": {
+      "name": "Kraków Główny",
+      "lat": 50.068417000000004,
+      "lon": 19.947432999999997
+     },
+     "to": {
+      "name": "Zawiercie",
+      "lat": 50.480819999999994,
+      "lon": 19.42325
+     },
+     "routeShortName": "S34",
+     "legGeometry": {
+      "points": "a{|n~Aqyn`e@yvrAhk_Guwe@dboJ}r]nunGkjsDvduIs|bE~ckBco~DmytGspsA{{k@",
+      "precision": 6,
+      "length": 8
+     }
+    },
+    {
+     "mode": "WALK",
+     "duration": 120,
+     "startTime": "2026-12-21T12:09:00Z",
+     "endTime": "2026-12-21T12:11:00Z",
+     "from": {
+      "name": "Zawiercie",
+      "lat": 50.480819999999994,
+      "lon": 19.42325
+     },
+     "to": {
+      "name": "Zawiercie",
+      "lat": 50.479403999999995,
+      "lon": 19.423455999999998
+     },
+     "legGeometry": {
+      "points": "",
+      "precision": 6,
+      "length": 0
+     }
+    },
+    {
+     "mode": "HIGHSPEED_RAIL",
+     "duration": 7200,
+     "startTime": "2026-12-21T12:52:00Z",
+     "endTime": "2026-12-21T14:52:00Z",
+     "from": {
+      "name": "Zawiercie",
+      "lat": 50.479403999999995,
+      "lon": 19.423455999999998
+     },
+     "to": {
+      "name": "Warszawa Wschodnia",
+      "lat": 52.251377,
+      "lon": 21.051996000000003
+     },
+     "routeShortName": "EIP",
+     "legGeometry": {
+      "points": "wq_h_B_mo`d@wuvGig~Qkryj@moc\\cqxIke~IaeeMssaA_mkL_jxAa`dFgk|C__dFciwT{xp@ad_Eapi@q|vA",
+      "precision": 6,
+      "length": 10
+     }
+    },
+    {
+     "mode": "WALK",
+     "duration": 2340,
+     "startTime": "2026-12-21T14:52:00Z",
+     "endTime": "2026-12-21T15:31:00Z",
+     "from": {
+      "name": "Warszawa Wschodnia",
+      "lat": 52.251377,
+      "lon": 21.051996000000003
+     },
+     "to": {
+      "name": "END",
+      "lat": 52.2333742,
+      "lon": 21.0711489
+     },
+     "legGeometry": {
+      "points": "imdtbBke|cg@bua@wxd@",
+      "precision": 6,
+      "length": 2
+     }
+    }
+   ]
+  },
+  {
+   "duration": 12360,
+   "startTime": "2026-12-21T09:40:00Z",
+   "endTime": "2026-12-21T13:06:00Z",
+   "transfers": 0,
+   "legs": [
+    {
+     "mode": "WALK",
+     "duration": 1320,
+     "startTime": "2026-12-21T09:40:00Z",
+     "endTime": "2026-12-21T10:02:00Z",
+     "from": {
+      "name": "START",
+      "lat": 50.0619474,
+      "lon": 19.9368564
+     },
+     "to": {
+      "name": "Kraków Główny",
+      "lat": 50.068430000000006,
+      "lon": 19.948337999999996
+     },
+     "legGeometry": {
+      "points": "cbpn~Aiaz_e@wxKknU",
+      "precision": 6,
+      "length": 2
+     }
+    },
+    {
+     "mode": "HIGHSPEED_RAIL",
+     "duration": 8700,
+     "startTime": "2026-12-21T10:02:00Z",
+     "endTime": "2026-12-21T12:27:00Z",
+     "from": {
+      "name": "Kraków Główny",
+      "lat": 50.068430000000006,
+      "lon": 19.948337999999996
+     },
+     "to": {
+      "name": "Warszawa Wschodnia",
+      "lat": 52.251377,
+      "lon": 21.051996000000003
+     },
+     "routeShortName": "EIP",
+     "legGeometry": {
+      "points": "{{|n~Acrp`e@ie{Aae{DcjtIxfR}xoGvhwAciwCyhP{pzf@wwsDqs`S{jePq}wLmrpAe`}K_nhAyqjHm}rCgloEiybSo}iAk~bG}vp@ctvB",
+      "precision": 6,
+      "length": 13
+     }
+    },
+    {
+     "mode": "WALK",
+     "duration": 2340,
+     "startTime": "2026-12-21T12:27:00Z",
+     "endTime": "2026-12-21T13:06:00Z",
+     "from": {
+      "name": "Warszawa Wschodnia",
+      "lat": 52.251377,
+      "lon": 21.051996000000003
+     },
+     "to": {
+      "name": "END",
+      "lat": 52.2333742,
+      "lon": 21.0711489
+     },
+     "legGeometry": {
+      "points": "imdtbBke|cg@bua@wxd@",
+      "precision": 6,
+      "length": 2
+     }
+    }
+   ]
+  }
+ ],
+ "previousPageCursor": "x",
+ "nextPageCursor": "y"
+}
