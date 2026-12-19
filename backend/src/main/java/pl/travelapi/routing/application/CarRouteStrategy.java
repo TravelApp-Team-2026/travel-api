@@ -10,8 +10,9 @@ import pl.travelapi.routing.domain.RouteStrategy;
 import pl.travelapi.trip.domain.TransportMode;
 
 /**
- * Car legs: the road route and driving distance. When no road route can be obtained, the leg becomes
- * a straight line with the great-circle distance, so a trip can always be saved.
+ * Car legs: the road route and driving distance. When OSRM answers that there is no road route,
+ * {@link pl.travelapi.routing.domain.NoRoadRouteException} is thrown. When the routing service cannot
+ * answer at all, the leg becomes a straight line with the great-circle distance.
  */
 @Component
 public class CarRouteStrategy implements RouteStrategy {

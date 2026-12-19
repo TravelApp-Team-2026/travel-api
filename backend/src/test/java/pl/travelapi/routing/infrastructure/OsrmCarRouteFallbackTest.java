@@ -1,6 +1,7 @@
 package pl.travelapi.routing.infrastructure;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.within;
 import static org.hamcrest.Matchers.startsWith;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
@@ -19,6 +20,7 @@ import org.springframework.test.web.client.ResponseCreator;
 import org.springframework.web.client.RestClient;
 import pl.travelapi.routing.application.CarRouteStrategy;
 import pl.travelapi.routing.domain.GeoPoint;
+import pl.travelapi.routing.domain.NoRoadRouteException;
 import pl.travelapi.routing.domain.Route;
 import pl.travelapi.shared.http.RequestSpacer;
 
@@ -77,12 +79,12 @@ class OsrmCarRouteFallbackTest {
 	}
 
 	@Test
-	void shouldFallBackToStraightLineWhenOsrmFindsNoRoute() {
+	void shouldRejectTheLegWhenOsrmFindsNoRoute() {
 		osrmRespondsWith(withBadRequest()
 			.contentType(MediaType.APPLICATION_JSON)
 			.body("{\"code\":\"NoRoute\",\"message\":\"Impossible route between points\"}"));
 
-		assertStraightLine(strategy.calculate(WARSAW, KRAKOW));
+		assertThatThrownBy(() -> strategy.calculate(WARSAW, KRAKOW)).isInstanceOf(NoRoadRouteException.class);
 		server.verify();
 	}
 

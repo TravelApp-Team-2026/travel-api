@@ -49,8 +49,10 @@ class TransitousTrainRouteProviderTest {
 	private static final GeoPoint KRAKOW = new GeoPoint(50.0619474, 19.9368564);
 	private static final GeoPoint WARSAW = new GeoPoint(52.2333742, 21.0711489);
 
-	/** Friday evening: the first search day is the next Tuesday. */
+	/** Friday evening: the first search day is Saturday. */
 	private static final Instant NOW = Instant.parse("2026-12-18T19:00:00Z");
+
+	private static final String FIRST_DAY = "2026-12-19T00:00:00Z";
 
 	private MockRestServiceServer server;
 	private TransitousTrainRouteProvider provider;
@@ -90,7 +92,8 @@ class TransitousTrainRouteProviderTest {
 			.andExpect(header(HttpHeaders.USER_AGENT, USER_AGENT))
 			.andExpect(queryParam("fromPlace", "50.0619474,19.9368564"))
 			.andExpect(queryParam("toPlace", "52.2333742,21.0711489"))
-			.andExpect(queryParam("time", "2026-12-22T09:00:00Z"))
+			.andExpect(queryParam("time", FIRST_DAY))
+			.andExpect(queryParam("timetableView", "false"))
 			.andExpect(queryParam("transitModes", "RAIL"))
 			.andExpect(queryParam("maxPreTransitTime", "3600"))
 			.andExpect(queryParam("maxPostTransitTime", "3600"))
@@ -104,42 +107,60 @@ class TransitousTrainRouteProviderTest {
 
 	@Test
 	void shouldTakeTheTrainShapeOfTheConnectionWithFewestTransfers() {
-		expectPlanAt("2026-12-22T09:00:00Z")
+		expectPlanAt(FIRST_DAY)
 			.andRespond(withSuccess(json("krakow-warszawa.json"), MediaType.APPLICATION_JSON));
 
 		Optional<Route> route = provider.findRoute(KRAKOW, WARSAW);
 
 		// The direct train, listed second, wins over the connection with a transfer in Zawiercie.
 		assertThat(route).hasValueSatisfying(found -> {
-			assertThat(found.geometry()).hasSize(13);
-			// Walking to and from the stations is left out: the line starts and ends at the stations.
-			assertThat(found.geometry().getFirst()).isEqualTo(new GeoPoint(50.06843, 19.948338));
-			assertThat(found.geometry().getLast()).isEqualTo(new GeoPoint(52.251377, 21.051996));
-			assertThat(found.distanceKm()).isEqualTo(new BigDecimal("274.32"));
+			assertThat(found.geometry()).hasSize(15);
+			// The chosen stops are added, so the line runs from Kraków to Warszawa.
+			assertThat(found.geometry().getFirst()).isEqualTo(KRAKOW);
+			assertThat(found.geometry().get(1)).isEqualTo(new GeoPoint(50.06843, 19.948338));
+			assertThat(found.geometry().getLast()).isEqualTo(WARSAW);
+			assertThat(found.distanceKm()).isGreaterThan(new BigDecimal("274.32"));
+		});
+	}
+
+	@Test
+	void shouldUseAnotherConnectionWhenTheOneWithFewestTransfersHasNoShape() {
+		String directWithoutShape = json("krakow-warszawa.json").replace(
+				"{{|n~Acrp`e@ie{Aae{DcjtIxfR}xoGvhwAciwCyhP{pzf@wwsDqs`S{jePq}wLmrpAe`}K_nhAyqjHm}rCgloEiybSo}iAk~bG}vp@ctvB",
+				"");
+		expectPlanAt(FIRST_DAY).andRespond(withSuccess(directWithoutShape, MediaType.APPLICATION_JSON));
+
+		Optional<Route> route = provider.findRoute(KRAKOW, WARSAW);
+
+		// The direct train has no shape, so the connection with a transfer in Zawiercie is used.
+		assertThat(route).hasValueSatisfying(found -> {
+			assertThat(found.geometry()).hasSize(20);
+			assertThat(found.geometry().get(1)).isEqualTo(new GeoPoint(50.068417, 19.947433));
 		});
 	}
 
 	@Test
 	void shouldJoinTheTrainsOfAConnectionWithATransfer() {
 		String onlyWithTransfer = json("krakow-warszawa.json").replace("\"transfers\": 0", "\"transfers\": 5");
-		expectPlanAt("2026-12-22T09:00:00Z").andRespond(withSuccess(onlyWithTransfer, MediaType.APPLICATION_JSON));
+		expectPlanAt(FIRST_DAY).andRespond(withSuccess(onlyWithTransfer, MediaType.APPLICATION_JSON));
 
 		Optional<Route> route = provider.findRoute(KRAKOW, WARSAW);
 
-		// 8 points of the regional train to Zawiercie and 10 of the express from there.
+		// 8 points of the regional train to Zawiercie and 10 of the express from there, plus the two stops.
 		assertThat(route).hasValueSatisfying(found -> {
-			assertThat(found.geometry()).hasSize(18);
-			assertThat(found.geometry().getFirst()).isEqualTo(new GeoPoint(50.068417, 19.947433));
-			assertThat(found.geometry().getLast()).isEqualTo(new GeoPoint(52.251377, 21.051996));
-			assertThat(found.distanceKm()).isEqualTo(new BigDecimal("322.75"));
+			assertThat(found.geometry()).hasSize(20);
+			assertThat(found.geometry().getFirst()).isEqualTo(KRAKOW);
+			assertThat(found.geometry().get(1)).isEqualTo(new GeoPoint(50.068417, 19.947433));
+			assertThat(found.geometry().getLast()).isEqualTo(WARSAW);
+			assertThat(found.distanceKm()).isGreaterThan(new BigDecimal("322.75"));
 		});
 	}
 
 	@Test
-	void shouldTryAWeekLaterWhenThereIsNoConnection() {
-		expectPlanAt("2026-12-22T09:00:00Z")
+	void shouldTryTheNextDayWhenThereIsNoConnection() {
+		expectPlanAt(FIRST_DAY)
 			.andRespond(withSuccess(json("no-connection.json"), MediaType.APPLICATION_JSON));
-		expectPlanAt("2026-12-29T09:00:00Z")
+		expectPlanAt("2026-12-20T00:00:00Z")
 			.andRespond(withSuccess(json("krakow-warszawa.json"), MediaType.APPLICATION_JSON));
 
 		assertThat(provider.findRoute(KRAKOW, WARSAW)).isPresent();
@@ -147,55 +168,89 @@ class TransitousTrainRouteProviderTest {
 	}
 
 	@Test
-	void shouldThrowAndNotLogCoordinatesWhenThereIsNoConnectionOnBothDays(CapturedOutput output) {
-		expectPlanAt("2026-12-22T09:00:00Z")
-			.andRespond(withSuccess(json("no-connection.json"), MediaType.APPLICATION_JSON));
-		expectPlanAt("2026-12-29T09:00:00Z")
-			.andRespond(withSuccess(json("no-connection.json"), MediaType.APPLICATION_JSON));
+	void shouldThrowAndNotLogCoordinatesWhenThereIsNoConnectionInTheWeek(CapturedOutput output) {
+		for (int day = 0; day < 7; day++) {
+			expectPlanAt(Instant.parse(FIRST_DAY).plusSeconds(day * 86_400L).toString())
+				.andRespond(withSuccess(json("no-connection.json"), MediaType.APPLICATION_JSON));
+		}
 
 		assertThatThrownBy(() -> provider.findRoute(KRAKOW, WARSAW)).isInstanceOf(NoRailRouteException.class);
 		assertThat(output).doesNotContain("50.06");
+		server.verify();
+	}
+
+	@Test
+	void shouldKeepLookingWhenOneDayDoesNotAnswer() {
+		expectPlanAt(FIRST_DAY).andRespond(withServerError());
+		expectPlanAt("2026-12-20T00:00:00Z")
+			.andRespond(withSuccess(json("krakow-warszawa.json"), MediaType.APPLICATION_JSON));
+
+		assertThat(provider.findRoute(KRAKOW, WARSAW)).isPresent();
+		server.verify();
 	}
 
 	@Test
 	void shouldReturnEmptyWhenServerFails(CapturedOutput output) {
-		expectPlanAt("2026-12-22T09:00:00Z").andRespond(withServerError());
+		for (int day = 0; day < 7; day++) {
+			expectPlanAt(Instant.parse(FIRST_DAY).plusSeconds(day * 86_400L).toString()).andRespond(withServerError());
+		}
 
 		assertThat(provider.findRoute(KRAKOW, WARSAW)).isEmpty();
 		assertThat(output).contains("using a straight line");
+		server.verify();
 	}
 
 	@Test
 	void shouldReturnEmptyWhenTooManyRequests() {
-		expectPlanAt("2026-12-22T09:00:00Z").andRespond(withStatus(HttpStatus.TOO_MANY_REQUESTS));
+		for (int day = 0; day < 7; day++) {
+			expectPlanAt(Instant.parse(FIRST_DAY).plusSeconds(day * 86_400L).toString())
+				.andRespond(withStatus(HttpStatus.TOO_MANY_REQUESTS));
+		}
 
 		assertThat(provider.findRoute(KRAKOW, WARSAW)).isEmpty();
+		server.verify();
 	}
 
 	@Test
 	void shouldReturnEmptyOnTimeout() {
-		expectPlanAt("2026-12-22T09:00:00Z").andRespond(request -> {
-			throw new SocketTimeoutException("Read timed out");
-		});
+		for (int day = 0; day < 7; day++) {
+			expectPlanAt(Instant.parse(FIRST_DAY).plusSeconds(day * 86_400L).toString()).andRespond(request -> {
+				throw new SocketTimeoutException("Read timed out");
+			});
+		}
 
 		assertThat(provider.findRoute(KRAKOW, WARSAW)).isEmpty();
+		server.verify();
+	}
+
+	@Test
+	void shouldNotRejectTheTripWhenADayWithoutConnectionIsFollowedByAFailedDay() {
+		expectPlanAt(FIRST_DAY).andRespond(withSuccess(json("no-connection.json"), MediaType.APPLICATION_JSON));
+		for (int day = 1; day < 7; day++) {
+			expectPlanAt(Instant.parse(FIRST_DAY).plusSeconds(day * 86_400L).toString()).andRespond(withServerError());
+		}
+
+		assertThat(provider.findRoute(KRAKOW, WARSAW)).isEmpty();
+		server.verify();
 	}
 
 	@Test
 	void shouldReturnEmptyWhenConnectionHasNoTrainShape() {
 		String withoutShapes = json("krakow-warszawa.json").replaceAll("\"points\": \"[^\"]*\"", "\"points\": \"\"");
-		expectPlanAt("2026-12-22T09:00:00Z").andRespond(withSuccess(withoutShapes, MediaType.APPLICATION_JSON));
+		for (int day = 0; day < 7; day++) {
+			expectPlanAt(Instant.parse(FIRST_DAY).plusSeconds(day * 86_400L).toString())
+				.andRespond(withSuccess(withoutShapes, MediaType.APPLICATION_JSON));
+		}
 
 		assertThat(provider.findRoute(KRAKOW, WARSAW)).isEmpty();
+		server.verify();
 	}
 
 	@Test
-	void shouldSearchOnTheNextTuesdayWednesdayOrThursday() {
+	void shouldSearchFromTheStartOfTomorrow() {
 		assertThat(provider(RestClient.builder(), Instant.parse("2026-12-16T23:59:00Z")).firstSearchTime())
-			.isEqualTo(Instant.parse("2026-12-17T09:00:00Z"));
-		assertThat(provider(RestClient.builder(), Instant.parse("2026-12-17T08:00:00Z")).firstSearchTime())
-			.isEqualTo(Instant.parse("2026-12-22T09:00:00Z"));
-		assertThat(provider(RestClient.builder(), Instant.parse("2026-12-21T12:00:00Z")).firstSearchTime())
-			.isEqualTo(Instant.parse("2026-12-22T09:00:00Z"));
+			.isEqualTo(Instant.parse("2026-12-17T00:00:00Z"));
+		assertThat(provider(RestClient.builder(), Instant.parse("2026-12-18T19:00:00Z")).firstSearchTime())
+			.isEqualTo(Instant.parse("2026-12-19T00:00:00Z"));
 	}
 }

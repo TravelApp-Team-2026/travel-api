@@ -7,14 +7,18 @@ import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpHeaders;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
+import org.springframework.web.client.RestClientResponseException;
 import pl.travelapi.routing.domain.CarRouteProvider;
 import pl.travelapi.routing.domain.GeoPoint;
+import pl.travelapi.routing.domain.NoRoadRouteException;
 import pl.travelapi.routing.domain.Route;
 import pl.travelapi.shared.http.RequestSpacer;
 
 /**
  * Car routes from an OSRM server. The public demo server requires an identifying {@code User-Agent}
- * and at most 1 request per second. Every failure gives an empty result, never an exception.
+ * and at most 1 request per second. No road route gives {@link NoRoadRouteException}. Every other
+ * failure gives an empty result, so the leg becomes a straight line. Coordinates of the stops are not
+ * logged.
  */
 public class OsrmCarRouteProvider implements CarRouteProvider {
 
@@ -79,23 +83,43 @@ public class OsrmCarRouteProvider implements CarRouteProvider {
 			}
 			return Optional.ofNullable(response);
 		}
+		catch (RestClientResponseException e) {
+			if (isNoRoute(e)) {
+				throw new NoRoadRouteException();
+			}
+			// The message of this exception contains the response body, which may repeat the coordinates.
+			log.warn("OSRM answered {}; using a straight line", e.getStatusCode());
+			return Optional.empty();
+		}
 		catch (RestClientException e) {
-			log.warn("OSRM request failed; using a straight line: {}", e.getMessage());
+			log.warn("OSRM request failed ({}); using a straight line",
+					e.getMostSpecificCause().getClass().getSimpleName());
 			return Optional.empty();
 		}
 	}
 
 	private Optional<Route> toUsableRoute(OsrmRouteResponse response) {
+		if (response.isNoRoute()) {
+			throw new NoRoadRouteException();
+		}
 		if (!response.hasRoute()) {
 			log.warn("OSRM returned no usable route (code {}); using a straight line", response.code());
 			return Optional.empty();
 		}
 		// OSRM moves a point to the nearest road however far it is, for example from the open sea.
-		if (!response.isSnappedWithin(maxSnapDistanceMeters)) {
-			log.warn("OSRM found no road within {} m of a stop; using a straight line", maxSnapDistanceMeters);
+		if (!response.hasSnapDistances()) {
+			log.warn("OSRM returned a route without snap distances; using a straight line");
 			return Optional.empty();
 		}
+		if (!response.isSnappedWithin(maxSnapDistanceMeters)) {
+			throw new NoRoadRouteException();
+		}
 		return Optional.of(response.toRoute());
+	}
+
+	private static boolean isNoRoute(RestClientResponseException e) {
+		String body = e.getResponseBodyAsString();
+		return body.contains("\"NoRoute\"") || body.contains("\"NoSegment\"");
 	}
 
 	/** Plain decimal notation: very small values must not be sent as, for example, 1.0E-5. */

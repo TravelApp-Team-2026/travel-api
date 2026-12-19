@@ -2,14 +2,13 @@ package pl.travelapi.routing.infrastructure;
 
 import java.math.BigDecimal;
 import java.time.Clock;
-import java.time.DayOfWeek;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.time.LocalTime;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpHeaders;
@@ -17,6 +16,7 @@ import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
 import pl.travelapi.routing.domain.GeoPoint;
+import pl.travelapi.routing.domain.GreatCircle;
 import pl.travelapi.routing.domain.NoRailRouteException;
 import pl.travelapi.routing.domain.Route;
 import pl.travelapi.routing.domain.TrainRouteProvider;
@@ -24,12 +24,14 @@ import pl.travelapi.shared.http.RequestSpacer;
 
 /**
  * Train routes from Transitous (https://transitous.org), a public transport router that works on
- * timetables. It is asked for a train connection between the two stops on an ordinary weekday in the near
- * future, not on the date of the trip: timetables of past days are not available. The route is the shape
- * of the trains of the connection with the fewest transfers.
+ * timetables. It asks for the next train connections from each of the next seven days and stops at the
+ * first usable one. The date of the trip is not used: timetables of past days are not available.
+ * The saved line follows the trains and is joined to the two stops, so the map only has to be
+ * approximate.
  * <p>
- * No connection on two weekdays a week apart gives {@link NoRailRouteException}. Every failure of the
- * service (not reachable, timeout, error answer, too many waiting requests) gives an empty result, so the
+ * A day that Transitous does not answer is skipped, so one timeout does not hide a connection on a later
+ * day. No connection on any answered day, and every day answered, gives {@link NoRailRouteException}.
+ * When some day could not be answered and no usable connection was found, the result is empty and the
  * leg becomes a straight line. Coordinates of the stops are not logged.
  */
 public class TransitousTrainRouteProvider implements TrainRouteProvider {
@@ -38,14 +40,7 @@ public class TransitousTrainRouteProvider implements TrainRouteProvider {
 
 	private static final String PLAN_PATH = "/api/v6/plan";
 
-	/** Middle of the week: fewer holidays and special timetables than on Mondays and Fridays. */
-	private static final Set<DayOfWeek> SEARCH_DAYS = Set.of(DayOfWeek.TUESDAY, DayOfWeek.WEDNESDAY,
-			DayOfWeek.THURSDAY);
-
-	/** In UTC: morning in Europe and Africa, afternoon in Asia, night in the Americas. */
-	private static final LocalTime SEARCH_TIME = LocalTime.of(9, 0);
-
-	private static final int SEARCH_ATTEMPTS = 2;
+	private static final int SEARCH_DAYS = 7;
 
 	private final RestClient restClient;
 	private final RequestSpacer requestSpacer;
@@ -65,31 +60,70 @@ public class TransitousTrainRouteProvider implements TrainRouteProvider {
 
 	@Override
 	public Optional<Route> findRoute(GeoPoint from, GeoPoint to) {
-		Instant time = firstSearchTime();
-		for (int attempt = 0; attempt < SEARCH_ATTEMPTS; attempt++) {
-			Optional<TransitousPlanResponse> response = fetch(from, to, time);
+		Instant day = firstSearchTime();
+		boolean unanswered = false;
+		boolean unusableShape = false;
+		for (int i = 0; i < SEARCH_DAYS; i++) {
+			Optional<TransitousPlanResponse> response = fetch(from, to, day.plus(Duration.ofDays(i)));
 			if (response.isEmpty()) {
-				return Optional.empty();
+				unanswered = true;
+				continue;
 			}
-			if (response.get().hasConnection()) {
-				Optional<Route> route = response.get().route();
-				if (route.isEmpty()) {
-					log.warn("Transitous returned a connection without a usable train shape; using a straight line");
-				}
-				return route;
+			if (!response.get().hasConnection()) {
+				continue;
 			}
-			time = time.plus(Duration.ofDays(7));
+			Optional<Route> route = usableRoute(response.get());
+			if (route.isPresent()) {
+				return Optional.of(alongStops(route.get(), from, to));
+			}
+			unusableShape = true;
+		}
+		if (unusableShape) {
+			log.warn("Transitous returned a connection without a usable train shape; using a straight line");
+			return Optional.empty();
+		}
+		if (unanswered) {
+			log.warn("Transitous did not answer every search day; using a straight line");
+			return Optional.empty();
 		}
 		throw new NoRailRouteException();
 	}
 
-	/** 09:00 UTC on the first Tuesday, Wednesday or Thursday after today. */
+	/** Midnight UTC at the start of tomorrow, so the seven searches stay inside future timetables. */
 	Instant firstSearchTime() {
-		LocalDate day = LocalDate.now(clock.withZone(ZoneOffset.UTC)).plusDays(1);
-		while (!SEARCH_DAYS.contains(day.getDayOfWeek())) {
-			day = day.plusDays(1);
+		return LocalDate.now(clock.withZone(ZoneOffset.UTC)).plusDays(1).atStartOfDay().toInstant(ZoneOffset.UTC);
+	}
+
+	private Optional<Route> usableRoute(TransitousPlanResponse response) {
+		try {
+			return response.route();
 		}
-		return day.atTime(SEARCH_TIME).toInstant(ZoneOffset.UTC);
+		catch (RuntimeException e) {
+			log.warn("Transitous returned a train shape that could not be read; trying the next day");
+			return Optional.empty();
+		}
+	}
+
+	/**
+	 * The train shape starts and ends at stations. The stops themselves are added at both ends, so the
+	 * line on the map runs from one chosen place to the other.
+	 */
+	private static Route alongStops(Route rail, GeoPoint from, GeoPoint to) {
+		List<GeoPoint> points = new ArrayList<>();
+		points.add(from);
+		for (GeoPoint point : rail.geometry()) {
+			if (!points.getLast().equals(point)) {
+				points.add(point);
+			}
+		}
+		if (!points.getLast().equals(to)) {
+			points.add(to);
+		}
+		double distanceKm = 0;
+		for (int i = 1; i < points.size(); i++) {
+			distanceKm += GreatCircle.distanceKm(points.get(i - 1), points.get(i));
+		}
+		return Route.of(points, distanceKm);
 	}
 
 	private Optional<TransitousPlanResponse> fetch(GeoPoint from, GeoPoint to, Instant time) {
@@ -102,6 +136,7 @@ public class TransitousTrainRouteProvider implements TrainRouteProvider {
 					.queryParam("fromPlace", "{fromLat},{fromLon}")
 					.queryParam("toPlace", "{toLat},{toLon}")
 					.queryParam("time", time.toString())
+					.queryParam("timetableView", false)
 					.queryParam("transitModes", "RAIL")
 					.queryParam("maxPreTransitTime", maxStationAccessSeconds)
 					.queryParam("maxPostTransitTime", maxStationAccessSeconds)
@@ -111,17 +146,17 @@ public class TransitousTrainRouteProvider implements TrainRouteProvider {
 				.retrieve()
 				.body(TransitousPlanResponse.class);
 			if (response == null) {
-				log.warn("Transitous returned an empty response; using a straight line");
+				log.warn("Transitous returned an empty response; trying the next day");
 			}
 			return Optional.ofNullable(response);
 		}
 		catch (RestClientResponseException e) {
 			// The message of this exception contains the response body, which may repeat the coordinates.
-			log.warn("Transitous answered {}; using a straight line", e.getStatusCode());
+			log.warn("Transitous answered {}; trying the next day", e.getStatusCode());
 			return Optional.empty();
 		}
 		catch (RestClientException e) {
-			log.warn("Transitous request failed ({}); using a straight line",
+			log.warn("Transitous request failed ({}); trying the next day",
 					e.getMostSpecificCause().getClass().getSimpleName());
 			return Optional.empty();
 		}
@@ -132,12 +167,12 @@ public class TransitousTrainRouteProvider implements TrainRouteProvider {
 			if (requestSpacer.acquire()) {
 				return true;
 			}
-			log.warn("Transitous request skipped, too many requests are waiting; using a straight line");
+			log.warn("Transitous request skipped, too many requests are waiting; trying the next day");
 			return false;
 		}
 		catch (InterruptedException e) {
 			Thread.currentThread().interrupt();
-			log.warn("Interrupted while waiting to call Transitous; using a straight line");
+			log.warn("Interrupted while waiting to call Transitous; trying the next day");
 			return false;
 		}
 	}

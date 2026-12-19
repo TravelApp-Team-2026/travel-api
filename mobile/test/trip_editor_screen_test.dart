@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:travel_app/screens/place_search_screen.dart';
 import 'package:travel_app/screens/trip_editor_screen.dart';
 import 'package:travel_app/services/api_exception.dart';
+import 'package:travel_app/theme/app_colors.dart';
 import 'package:travel_app/services/place_search_api.dart';
 import 'package:travel_app/services/trips_api.dart';
 import 'package:travel_app/theme/app_theme.dart';
@@ -27,6 +28,14 @@ const _berlin = Place(
   longitude: 13.40,
   countryName: 'Niemcy',
   countryCode: 'DE',
+);
+
+const _paris = Place(
+  placeName: 'Paryż',
+  latitude: 48.86,
+  longitude: 2.35,
+  countryName: 'Francja',
+  countryCode: 'FR',
 );
 
 const _palma = Place(
@@ -256,12 +265,11 @@ void main() {
     tester,
   ) async {
     const noTracks =
-        'Między „Legnica” a „Berlin” nie ma połączenia po torach. '
-        'Wybierz inny środek transportu albo przystanki bliżej linii kolejowej.';
+        'Nie znaleziono trasy. Zmień punkty docelowe lub środek transportu na "inny".';
     final trips = FakeTripsApi()
       ..saveError = const ApiException(
         'Przesłane dane są nieprawidłowe.',
-        fieldErrors: {'segments': noTracks},
+        fieldErrors: {'segments[0]': noTracks},
         statusCode: 400,
       );
     await _pumpEditor(
@@ -278,6 +286,35 @@ void main() {
 
     expect(find.text(noTracks), findsOneWidget);
     expect(find.text('Przesłane dane są nieprawidłowe.'), findsNothing);
+    expect(_legBorder(tester, 'Samochód'), AppColors.error);
+  });
+
+  testWidgets('every leg without a route gets a red mode border', (
+    tester,
+  ) async {
+    const noRoute =
+        'Nie znaleziono trasy. Zmień punkty docelowe lub środek transportu na "inny".';
+    final trips = FakeTripsApi()
+      ..saveError = const ApiException(
+        'Przesłane dane są nieprawidłowe.',
+        fieldErrors: {'segments[0]': noRoute, 'segments[1]': noRoute},
+        statusCode: 400,
+      );
+    await _pumpEditor(
+      tester,
+      trips: trips,
+      places: FakePlaceSearchApi(results: [_legnica, _berlin, _paris]),
+    );
+
+    await tester.enterText(find.byType(TextField).first, 'Śląsk');
+    await _addStop(tester, 'Legnica');
+    await _addStop(tester, 'Berlin');
+    await _addStop(tester, 'Paryż');
+    await tester.tap(find.text('Zapisz podróż'));
+    await tester.pumpAndSettle();
+
+    expect(find.text(noRoute), findsOneWidget);
+    expect(_legBorders(tester), [AppColors.error, AppColors.error]);
   });
 
   testWidgets('an error without a field of the form is shown under it', (
@@ -380,6 +417,20 @@ Future<void> _pumpEditor(
     ),
   );
   await tester.pumpAndSettle();
+}
+
+Color _legBorder(WidgetTester tester, String label) {
+  return _legBorders(tester, label).single;
+}
+
+List<Color> _legBorders(WidgetTester tester, [String label = 'Samochód']) {
+  return [
+    for (final material in tester.widgetList<Material>(
+      find.ancestor(of: find.text(label), matching: find.byType(Material)),
+    ))
+      if (material.shape is StadiumBorder)
+        (material.shape! as StadiumBorder).side.color,
+  ];
 }
 
 Future<void> _addStop(WidgetTester tester, String name) async {

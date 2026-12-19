@@ -128,7 +128,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 	ProblemDetail handleInvalidRequest(InvalidRequestException ex) {
 		ProblemDetail problem = problem(HttpStatus.BAD_REQUEST, "Nieprawidłowe żądanie",
 				"Przesłane dane są nieprawidłowe.");
-		problem.setProperty("fieldErrors", Map.of(ex.field(), ex.getMessage()));
+		problem.setProperty("fieldErrors", ex.fieldErrors());
 		return problem;
 	}
 

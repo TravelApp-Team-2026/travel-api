@@ -52,6 +52,7 @@ class _TripEditorScreenState extends ConsumerState<TripEditorScreen> {
   String? _endError;
   String? _descriptionError;
   String? _routeError;
+  final _routeProblemLegs = <int>{};
   String? _formError;
 
   bool get _editing => widget.tripId != null;
@@ -141,7 +142,7 @@ class _TripEditorScreenState extends ConsumerState<TripEditorScreen> {
     setState(() {
       _stops.add(_EditorStop(place));
       _normalizeModes();
-      _routeError = null;
+      _clearRouteProblems();
     });
   }
 
@@ -149,6 +150,7 @@ class _TripEditorScreenState extends ConsumerState<TripEditorScreen> {
     setState(() {
       _stops.removeAt(index);
       _normalizeModes();
+      _clearRouteProblems();
     });
   }
 
@@ -160,6 +162,7 @@ class _TripEditorScreenState extends ConsumerState<TripEditorScreen> {
       final stop = _stops.removeAt(oldIndex);
       _stops.insert(newIndex, stop);
       _normalizeModes();
+      _clearRouteProblems();
     });
   }
 
@@ -184,7 +187,30 @@ class _TripEditorScreenState extends ConsumerState<TripEditorScreen> {
     if (current < 0 || current >= _stops.length - 1) {
       return;
     }
-    setState(() => _stops[current].outgoing = next);
+    setState(() {
+      _stops[current].outgoing = next;
+      _routeProblemLegs.remove(current);
+      if (_routeProblemLegs.isEmpty) {
+        _routeError = null;
+      }
+    });
+  }
+
+  void _clearRouteProblems() {
+    _routeError = null;
+    _routeProblemLegs.clear();
+  }
+
+  /// Legs whose car or train route was not found, from `segments[0]`, `segments[1]`, …
+  static Set<int> _problemLegs(Map<String, String> fieldErrors) {
+    final legs = <int>{};
+    for (final field in fieldErrors.keys) {
+      final match = RegExp(r'^segments\[(\d+)\]$').firstMatch(field);
+      if (match != null) {
+        legs.add(int.parse(match.group(1)!));
+      }
+    }
+    return legs;
   }
 
   Future<void> _pickStart() async {
@@ -281,6 +307,7 @@ class _TripEditorScreenState extends ConsumerState<TripEditorScreen> {
       _endError = endError;
       _descriptionError = descriptionError;
       _routeError = routeError;
+      _routeProblemLegs.clear();
       _formError = null;
     });
     return ok;
@@ -344,15 +371,22 @@ class _TripEditorScreenState extends ConsumerState<TripEditorScreen> {
         _endError = error.fieldErrors['endDate'] ?? _endError;
         _descriptionError =
             error.fieldErrors['description'] ?? _descriptionError;
+        final problemLegs = _problemLegs(error.fieldErrors);
+        _routeProblemLegs
+          ..clear()
+          ..addAll(problemLegs);
         _routeError =
             error.fieldErrors['waypoints'] ??
             error.fieldErrors['segments'] ??
+            (problemLegs.isEmpty
+                ? _routeError
+                : error.fieldErrors['segments[${problemLegs.first}]']) ??
             _routeError;
         // An error shown at its field already says what is wrong: the general
         // "invalid data" message under the form would only repeat it.
-        final shownAtField = _fieldsWithErrors.any(
-          error.fieldErrors.containsKey,
-        );
+        final shownAtField =
+            problemLegs.isNotEmpty ||
+            _fieldsWithErrors.any(error.fieldErrors.containsKey);
         _formError = shownAtField ? null : error.message;
       });
     }
@@ -422,6 +456,7 @@ class _TripEditorScreenState extends ConsumerState<TripEditorScreen> {
                             if (index < _stops.length - 1)
                               _LegChip(
                                 mode: stop.outgoing ?? TransportMode.car,
+                                problem: _routeProblemLegs.contains(index),
                                 onTap: () => unawaited(_pickMode(index)),
                               ),
                           ],
@@ -670,10 +705,15 @@ class _StopTile extends StatelessWidget {
 }
 
 class _LegChip extends StatelessWidget {
-  const _LegChip({required this.mode, required this.onTap});
+  const _LegChip({
+    required this.mode,
+    required this.onTap,
+    this.problem = false,
+  });
 
   final TransportMode mode;
   final VoidCallback onTap;
+  final bool problem;
 
   @override
   Widget build(BuildContext context) {
@@ -693,7 +733,10 @@ class _LegChip extends StatelessWidget {
           Material(
             color: mode.color.withValues(alpha: 0.18),
             shape: StadiumBorder(
-              side: BorderSide(color: mode.color, width: 1.2),
+              side: BorderSide(
+                color: problem ? AppColors.error : mode.color,
+                width: problem ? 2 : 1.2,
+              ),
             ),
             child: InkWell(
               onTap: onTap,

@@ -14,6 +14,8 @@ import pl.travelapi.routing.domain.Route;
 record OsrmRouteResponse(String code, List<OsrmRoute> routes, List<SnappedPoint> waypoints) {
 
 	private static final String OK_CODE = "Ok";
+	private static final String NO_ROUTE_CODE = "NoRoute";
+	private static final String NO_SEGMENT_CODE = "NoSegment";
 	private static final double METERS_PER_KM = 1000;
 
 	@JsonIgnoreProperties(ignoreUnknown = true)
@@ -47,9 +49,19 @@ record OsrmRouteResponse(String code, List<OsrmRoute> routes, List<SnappedPoint>
 				&& routes.getFirst() != null && routes.getFirst().isComplete();
 	}
 
-	boolean isSnappedWithin(double maxMeters) {
+	/** OSRM uses these codes when the points cannot be joined by road. */
+	boolean isNoRoute() {
+		return NO_ROUTE_CODE.equals(code) || NO_SEGMENT_CODE.equals(code);
+	}
+
+	boolean hasSnapDistances() {
 		return waypoints != null && !waypoints.isEmpty() && waypoints.stream()
-			.allMatch(point -> point != null && point.distance() != null && point.distance() <= maxMeters);
+			.allMatch(point -> point != null && point.distance() != null);
+	}
+
+	boolean isSnappedWithin(double maxMeters) {
+		return hasSnapDistances()
+				&& waypoints.stream().allMatch(point -> point.distance() <= maxMeters);
 	}
 
 	/** Call only when {@link #hasRoute()} is true. */

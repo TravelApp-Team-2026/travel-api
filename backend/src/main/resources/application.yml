@@ -52,13 +52,15 @@ app:
       # The usage policy requires the application name and a contact.
       user-agent: "TravelApi/1.0 (+https://github.com/TravelApp-Team-2026/travel-api)"
       # Stops are often city centres: allow up to this long to get to the station and from it.
-      max-station-access: 60m
+      # 2 h is the longest Transitous accepts.
+      max-station-access: 120m
       # A shared community server: at most one request per second.
       min-request-interval: 1s
       # How long a request may wait for its turn before the leg becomes a straight line.
       max-queue-wait: 5s
       connect-timeout: 3s
-      read-timeout: 15s
+      # The next train connections are a small answer; a whole day of connections was much larger.
+      read-timeout: 30s
     rail:
       # Own OpenRailRouting server ("docker compose up -d --wait rail"), used with train-provider: openrailrouting.
       base-url: ${RAIL_ROUTING_BASE_URL:http://localhost:8989}

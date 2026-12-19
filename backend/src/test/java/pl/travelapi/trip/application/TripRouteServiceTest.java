@@ -18,6 +18,7 @@ import org.junit.jupiter.api.Test;
 import pl.travelapi.routing.application.RouteCalculator;
 import pl.travelapi.routing.domain.GeoPoint;
 import pl.travelapi.routing.domain.NoRailRouteException;
+import pl.travelapi.routing.domain.NoRoadRouteException;
 import pl.travelapi.routing.domain.Route;
 import pl.travelapi.shared.exception.InvalidRequestException;
 import pl.travelapi.trip.api.SaveTripRequest;
@@ -52,7 +53,7 @@ class TripRouteServiceTest {
 
 	@Test
 	void shouldReuseStoredRouteOfUnchangedLegAndCalculateOnlyTheNewOne() {
-		Route stored = route(KRAKOW, WARSAW, 293.41);
+		Route stored = Route.of(List.of(KRAKOW, new GeoPoint(51.10, 20.00), WARSAW), 293.41);
 		Route added = route(WARSAW, BERLIN, 517.09);
 		when(routeCalculator.calculate(TransportMode.PLANE, WARSAW, BERLIN)).thenReturn(added);
 
@@ -62,6 +63,29 @@ class TripRouteServiceTest {
 
 		assertThat(routes).containsExactly(stored, added);
 		verify(routeCalculator).calculate(TransportMode.PLANE, WARSAW, BERLIN);
+	}
+
+	@Test
+	void shouldCalculateAStraightTrainLineAgain() {
+		Route stored = route(KRAKOW, WARSAW, 252.00);
+		Route recalculated = Route.of(List.of(KRAKOW, new GeoPoint(51.10, 17.03), WARSAW), 280.00);
+		when(routeCalculator.calculate(TransportMode.TRAIN, KRAKOW, WARSAW)).thenReturn(recalculated);
+
+		List<Route> routes = service.routesFor(request(List.of(KRAKOW, WARSAW), TransportMode.TRAIN),
+				Map.of(new TripLeg(TransportMode.TRAIN, KRAKOW, WARSAW), stored));
+
+		assertThat(routes).containsExactly(recalculated);
+	}
+
+	@Test
+	void shouldKeepAStoredTrainRouteThatFollowsTheTracks() {
+		Route stored = Route.of(List.of(KRAKOW, new GeoPoint(51.10, 17.03), WARSAW), 280.00);
+
+		List<Route> routes = service.routesFor(request(List.of(KRAKOW, WARSAW), TransportMode.TRAIN),
+				Map.of(new TripLeg(TransportMode.TRAIN, KRAKOW, WARSAW), stored));
+
+		assertThat(routes).containsExactly(stored);
+		verifyNoInteractions(routeCalculator);
 	}
 
 	@Test
@@ -91,11 +115,49 @@ class TripRouteServiceTest {
 		when(routeCalculator.calculate(TransportMode.TRAIN, WARSAW, BERLIN)).thenThrow(new NoRailRouteException());
 
 		assertThatThrownBy(() -> service.routesFor(request(List.of(KRAKOW, WARSAW, BERLIN), TransportMode.CAR,
-				TransportMode.TRAIN), Map.of(new TripLeg(TransportMode.CAR, KRAKOW, WARSAW), route(KRAKOW, WARSAW, 293.41))))
+				TransportMode.TRAIN),
+				Map.of(new TripLeg(TransportMode.CAR, KRAKOW, WARSAW),
+						Route.of(List.of(KRAKOW, new GeoPoint(51.10, 20.00), WARSAW), 293.41))))
 			.isInstanceOfSatisfying(InvalidRequestException.class, e -> {
-				assertThat(e.field()).isEqualTo("segments");
-				assertThat(e.getMessage()).startsWith("Między „Stop 1” a „Stop 2” nie ma połączenia po torach.");
+				assertThat(e.fieldErrors()).containsOnlyKeys("segments[1]");
+				assertThat(e.fieldErrors().get("segments[1]"))
+					.isEqualTo("Nie znaleziono trasy. Zmień punkty docelowe lub środek transportu na \"inny\".");
 			});
+	}
+
+	@Test
+	void shouldRejectCarLegWithoutRoadRoute() {
+		when(routeCalculator.calculate(TransportMode.CAR, KRAKOW, WARSAW)).thenThrow(new NoRoadRouteException());
+
+		assertThatThrownBy(() -> service.routesFor(request(List.of(KRAKOW, WARSAW), TransportMode.CAR), Map.of()))
+			.isInstanceOfSatisfying(InvalidRequestException.class, e -> {
+				assertThat(e.fieldErrors()).containsOnlyKeys("segments[0]");
+				assertThat(e.fieldErrors().get("segments[0]"))
+					.isEqualTo("Nie znaleziono trasy. Zmień punkty docelowe lub środek transportu na \"inny\".");
+			});
+	}
+
+	@Test
+	void shouldReportEveryLegWithoutARoute() {
+		when(routeCalculator.calculate(TransportMode.CAR, KRAKOW, WARSAW)).thenThrow(new NoRoadRouteException());
+		when(routeCalculator.calculate(TransportMode.TRAIN, WARSAW, BERLIN)).thenThrow(new NoRailRouteException());
+
+		assertThatThrownBy(() -> service.routesFor(
+				request(List.of(KRAKOW, WARSAW, BERLIN), TransportMode.CAR, TransportMode.TRAIN), Map.of()))
+			.isInstanceOfSatisfying(InvalidRequestException.class, e -> assertThat(e.fieldErrors())
+				.containsOnlyKeys("segments[0]", "segments[1]"));
+	}
+
+	@Test
+	void shouldCalculateAStraightCarLineAgain() {
+		Route stored = route(KRAKOW, WARSAW, 252.00);
+		Route recalculated = Route.of(List.of(KRAKOW, new GeoPoint(51.10, 20.00), WARSAW), 293.41);
+		when(routeCalculator.calculate(TransportMode.CAR, KRAKOW, WARSAW)).thenReturn(recalculated);
+
+		List<Route> routes = service.routesFor(request(List.of(KRAKOW, WARSAW), TransportMode.CAR),
+				Map.of(new TripLeg(TransportMode.CAR, KRAKOW, WARSAW), stored));
+
+		assertThat(routes).containsExactly(recalculated);
 	}
 
 	@Test

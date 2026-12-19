@@ -1,16 +1,27 @@
 package pl.travelapi.shared.exception;
 
-/** A single request field is invalid (rule checked outside bean validation). Mapped to HTTP 400 with {@code fieldErrors}. */
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+/** Request fields that are invalid (rules checked outside bean validation). Mapped to HTTP 400 with {@code fieldErrors}. */
 public class InvalidRequestException extends RuntimeException {
 
-	private final String field;
+	private final Map<String, String> fieldErrors;
 
 	public InvalidRequestException(String field, String message) {
-		super(message);
-		this.field = field;
+		this(Map.of(field, message));
+	}
+
+	public InvalidRequestException(Map<String, String> fieldErrors) {
+		super(fieldErrors.values().iterator().next());
+		this.fieldErrors = Map.copyOf(new LinkedHashMap<>(fieldErrors));
 	}
 
 	public String field() {
-		return field;
+		return fieldErrors.keySet().iterator().next();
+	}
+
+	public Map<String, String> fieldErrors() {
+		return fieldErrors;
 	}
 }

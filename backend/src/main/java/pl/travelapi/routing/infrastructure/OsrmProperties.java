@@ -9,7 +9,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * @param minRequestInterval minimal time between two requests (demo server: 1 request per second)
  * @param maxQueueWait how long a request may wait for its turn before it is skipped
  * @param maxSnapDistanceMeters how far OSRM may move a point to reach a road; a route that needs a
- *        bigger move is not used
+ *        bigger move counts as no road route
  */
 @ConfigurationProperties("app.routing.osrm")
 public record OsrmProperties(

@@ -34,6 +34,13 @@ docker compose down      # stop, data stays
 docker compose down -v   # stop and delete all data
 ```
 
+## Car routes
+
+`CAR` legs follow the roads from the public OSRM server (`https://router.project-osrm.org`).
+
+- No road route, or a stop farther than `max-snap-distance-meters` from the nearest road: the trip is not saved; the response is `400` with `fieldErrors` for that leg, for example `segments[1]` ("Nie znaleziono trasy. Zmień punkty docelowe lub środek transportu na \"inny\"."). Every leg without a route is reported.
+- OSRM not reachable, a timeout, an error answer or too many waiting requests: the leg is saved as a straight line and the backend logs a warning. Saving the trip again calculates that straight car line again.
+
 ## Train routes
 
 `TRAIN` legs follow the railway tracks. The backend gets them from one of two sources, chosen with `TRAIN_ROUTE_PROVIDER` (`app.routing.train-provider`):
@@ -45,11 +52,11 @@ docker compose down -v   # stop and delete all data
 
 [Transitous](https://transitous.org) is a free, community-run public transport router (MOTIS) that works on published timetables. The backend asks it for a train connection between the two stops and saves the shape of its trains.
 
-- The search is for an ordinary weekday in the near future (the next Tuesday, Wednesday or Thursday, 09:00 UTC), not the date of the trip: timetables of past days are not available. With no connection, it tries once more a week later.
-- Only trains (`transitModes=RAIL`). Of the connections found, the one with the fewest transfers is used; only its train legs are kept, without walking to and from the stations, so the line starts and ends at the stations. The distance is measured along this line.
-- Stops are often city centres: up to `max-station-access` (60 min by default) is allowed to get to the first station and from the last one.
-- No train connection on both days: the trip is not saved; the response is `400` with `fieldErrors.segments` ("Między „Kraków” a „X” nie ma połączenia po torach. Wybierz inny środek transportu albo przystanki bliżej linii kolejowej.").
-- Transitous not reachable, a timeout, an error answer or too many waiting requests: the leg is saved as a straight line and the backend logs a warning, as for car routes.
+- The search starts at midnight UTC on each of the next seven days and asks for the next train connections (`timetableView=false`). It stops at the first usable train connection. The date of the trip is not used: timetables of past days are not available. A day that Transitous does not answer is skipped, so one timeout does not hide a connection on a later day. A whole week is seven requests only when no earlier day has a usable connection.
+- Only trains (`transitModes=RAIL`). Of the connections that have a train shape, the one with the fewest transfers is used. Train and metro legs are kept; walking to and from the stations is left out, and the two chosen stops are added at the ends, so the line on the map runs from one place to the other. The distance is measured along this line. The search is meant for a trip from one city to another.
+- Stops are often city centres: up to `max-station-access` (120 min by default, the Transitous maximum) is allowed to get to the first station and from the last one.
+- No train connection on any of the seven days: the trip is not saved; the response is `400` with `fieldErrors` for that leg, for example `segments[1]` ("Nie znaleziono trasy. Zmień punkty docelowe lub środek transportu na \"inny\"."). Every leg without a route is reported.
+- Transitous not reachable, a timeout, an error answer or too many waiting requests on the days that were searched, and no usable connection found: the leg is saved as a straight line and the backend logs a warning, as for car routes. Saving the trip again calculates that straight train line again.
 - Requests are at least 1 s apart (`min-request-interval`) and carry a `User-Agent` with the app name and a contact. Tests never call the real service.
 - A connection exists only where Transitous has timetables: a railway without published timetables gives no route.
 

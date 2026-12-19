@@ -1,18 +1,21 @@
 package pl.travelapi.trip.application;
 
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.stream.IntStream;
 import org.springframework.stereotype.Service;
 import pl.travelapi.routing.application.RouteCalculator;
 import pl.travelapi.routing.domain.GeoPoint;
 import pl.travelapi.routing.domain.NoRailRouteException;
+import pl.travelapi.routing.domain.NoRoadRouteException;
 import pl.travelapi.shared.exception.InvalidRequestException;
 import pl.travelapi.routing.domain.Route;
 import pl.travelapi.trip.api.SaveTripRequest;
 import pl.travelapi.trip.api.WaypointRequest;
 import pl.travelapi.trip.domain.GeometryJson;
+import pl.travelapi.trip.domain.TransportMode;
 import pl.travelapi.trip.domain.Trip;
 import pl.travelapi.trip.domain.TripSegment;
 import pl.travelapi.trip.domain.Waypoint;
@@ -47,34 +50,43 @@ public class TripRouteService {
 	}
 
 	/**
-	 * One route per leg, in travel order. A leg found in {@code storedRoutes} keeps its route; the others
-	 * are calculated one by one. This may call an external service, so it must not run in a database
-	 * transaction. A train leg without a way along the tracks rejects the whole request (HTTP 400 with
-	 * {@code fieldErrors.segments}).
+	 * One route per leg, in travel order. A leg found in {@code storedRoutes} keeps its route, unless a
+	 * car or train leg was saved as a straight line: that line is calculated again, so a temporary failure
+	 * of the routing service does not stay on the map. The others are calculated one by one. This may call
+	 * an external service, so it must not run in a database transaction. Every car or train leg without a
+	 * route is reported (HTTP 400 with {@code fieldErrors} {@code segments[0]}, {@code segments[1]}, …),
+	 * so the form can mark each leg that failed.
 	 */
 	List<Route> routesFor(SaveTripRequest request, Map<TripLeg, Route> storedRoutes) {
-		return IntStream.range(0, request.segments().size())
-			.mapToObj(index -> route(request, index, storedRoutes))
-			.toList();
-	}
-
-	private Route route(SaveTripRequest request, int index, Map<TripLeg, Route> storedRoutes) {
-		try {
-			return route(leg(request, index), storedRoutes);
+		List<Route> routes = new ArrayList<>();
+		Map<String, String> missing = new LinkedHashMap<>();
+		for (int index = 0; index < request.segments().size(); index++) {
+			try {
+				routes.add(route(leg(request, index), storedRoutes));
+			}
+			catch (NoRailRouteException | NoRoadRouteException e) {
+				missing.put("segments[" + index + "]",
+						"Nie znaleziono trasy. Zmień punkty docelowe lub środek transportu na \"inny\".");
+			}
 		}
-		catch (NoRailRouteException e) {
-			throw new InvalidRequestException("segments", "Między „%s” a „%s” nie ma połączenia po torach. "
-				.formatted(request.waypoints().get(index).placeName(), request.waypoints().get(index + 1).placeName())
-					+ "Wybierz inny środek transportu albo przystanki bliżej linii kolejowej.");
+		if (!missing.isEmpty()) {
+			throw new InvalidRequestException(missing);
 		}
+		return routes;
 	}
 
 	private Route route(TripLeg leg, Map<TripLeg, Route> storedRoutes) {
 		Route stored = storedRoutes.get(leg);
-		if (stored != null) {
+		if (stored != null && !straightFallback(leg, stored)) {
 			return stored;
 		}
 		return routeCalculator.calculate(leg.transportMode(), leg.from(), leg.to());
+	}
+
+	/** A car or train leg saved while the routing service could not answer is only the two stops. */
+	private static boolean straightFallback(TripLeg leg, Route stored) {
+		boolean routedMode = leg.transportMode() == TransportMode.CAR || leg.transportMode() == TransportMode.TRAIN;
+		return routedMode && stored.geometry().equals(List.of(leg.from(), leg.to()));
 	}
 
 	private static TripLeg leg(SaveTripRequest request, int index) {

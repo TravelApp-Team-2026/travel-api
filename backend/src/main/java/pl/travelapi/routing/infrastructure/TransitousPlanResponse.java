@@ -18,9 +18,12 @@ import pl.travelapi.routing.domain.Route;
 @JsonIgnoreProperties(ignoreUnknown = true)
 record TransitousPlanResponse(List<Itinerary> itineraries) {
 
-	/** Modes of the legs that are trains; walking and transfers are left out of the route. */
+	/**
+	 * Modes kept in the drawn line. {@code RAIL} in the request also returns {@code SUBWAY}; leaving it
+	 * out would cut the line wherever a connection uses the metro.
+	 */
 	private static final Set<String> RAIL_MODES = Set.of("RAIL", "HIGHSPEED_RAIL", "LONG_DISTANCE", "NIGHT_RAIL",
-			"REGIONAL_FAST_RAIL", "REGIONAL_RAIL", "SUBURBAN");
+			"REGIONAL_FAST_RAIL", "REGIONAL_RAIL", "SUBURBAN", "SUBWAY");
 
 	@JsonIgnoreProperties(ignoreUnknown = true)
 	record Itinerary(Integer transfers, List<Leg> legs) {
@@ -30,17 +33,22 @@ record TransitousPlanResponse(List<Itinerary> itineraries) {
 		}
 
 		private List<GeoPoint> railShape() {
-			List<GeoPoint> shape = new ArrayList<>();
-			for (Leg leg : legs == null ? List.<Leg>of() : legs) {
-				if (leg != null && leg.isRail()) {
-					for (GeoPoint point : leg.points()) {
-						if (shape.isEmpty() || !shape.getLast().equals(point)) {
-							shape.add(point);
+			try {
+				List<GeoPoint> shape = new ArrayList<>();
+				for (Leg leg : legs == null ? List.<Leg>of() : legs) {
+					if (leg != null && leg.isRail()) {
+						for (GeoPoint point : leg.points()) {
+							if (shape.isEmpty() || !shape.getLast().equals(point)) {
+								shape.add(point);
+							}
 						}
 					}
 				}
+				return shape;
 			}
-			return shape;
+			catch (RuntimeException e) {
+				return List.of();
+			}
 		}
 	}
 
@@ -66,9 +74,10 @@ record TransitousPlanResponse(List<Itinerary> itineraries) {
 	}
 
 	/**
-	 * The route along the trains of the connection with the fewest transfers (the first of them, the
-	 * earliest one, when several have the same number), or empty when it has no usable train shape.
-	 * The length is measured along the shape.
+	 * The route along the trains of the usable connection with the fewest transfers (the first of them,
+	 * the earliest one, when several have the same number). A connection without a train shape is left
+	 * out, so another connection from the same answer can still be used. Empty when none has a usable
+	 * train shape. The length is measured along the shape.
 	 */
 	Optional<Route> route() {
 		if (!hasConnection()) {
@@ -76,8 +85,10 @@ record TransitousPlanResponse(List<Itinerary> itineraries) {
 		}
 		List<GeoPoint> shape = itineraries.stream()
 			.filter(Objects::nonNull)
-			.min(Comparator.comparingInt(Itinerary::transferCount))
-			.map(Itinerary::railShape)
+			.map(itinerary -> new Candidate(itinerary.transferCount(), itinerary.railShape()))
+			.filter(candidate -> candidate.shape().size() >= 2)
+			.min(Comparator.comparingInt(Candidate::transfers))
+			.map(Candidate::shape)
 			.orElse(List.of());
 		if (shape.size() < 2) {
 			return Optional.empty();
@@ -87,5 +98,8 @@ record TransitousPlanResponse(List<Itinerary> itineraries) {
 			distanceKm += GreatCircle.distanceKm(shape.get(i - 1), shape.get(i));
 		}
 		return Optional.of(Route.of(shape, distanceKm));
+	}
+
+	private record Candidate(int transfers, List<GeoPoint> shape) {
 	}
 }

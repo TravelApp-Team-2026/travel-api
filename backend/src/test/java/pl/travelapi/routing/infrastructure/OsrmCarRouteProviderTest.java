@@ -1,6 +1,7 @@
 package pl.travelapi.routing.infrastructure;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.hamcrest.Matchers.startsWith;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
@@ -34,6 +35,7 @@ import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.test.web.client.ResponseCreator;
 import org.springframework.web.client.RestClient;
 import pl.travelapi.routing.domain.GeoPoint;
+import pl.travelapi.routing.domain.NoRoadRouteException;
 import pl.travelapi.routing.domain.Route;
 import pl.travelapi.shared.http.RequestSpacer;
 
@@ -165,27 +167,34 @@ class OsrmCarRouteProviderTest {
 	}
 
 	@Test
-	void shouldReturnEmptyWhenStartIsTooFarFromAnyRoad() {
+	void shouldRejectWhenStartIsTooFarFromAnyRoad() {
 		respondWith(withSuccess(routeJson(MAX_SNAP_METERS + 1, 0), MediaType.APPLICATION_JSON));
 
-		assertThat(provider.findRoute(WROCLAW, BERLIN)).isEmpty();
+		assertThatThrownBy(() -> provider.findRoute(WROCLAW, BERLIN)).isInstanceOf(NoRoadRouteException.class);
 	}
 
 	@Test
-	void shouldReturnEmptyWhenEndIsTooFarFromAnyRoad() {
+	void shouldRejectWhenEndIsTooFarFromAnyRoad() {
 		respondWith(withSuccess(routeJson(0, 250_000), MediaType.APPLICATION_JSON));
 
-		assertThat(provider.findRoute(WROCLAW, BERLIN)).isEmpty();
+		assertThatThrownBy(() -> provider.findRoute(WROCLAW, BERLIN)).isInstanceOf(NoRoadRouteException.class);
 	}
 
 	@ParameterizedTest
 	@ValueSource(strings = { "NoRoute", "NoSegment" })
-	void shouldReturnEmptyWhenOsrmFindsNoRoute(String code) {
+	void shouldRejectWhenOsrmFindsNoRoute(String code) {
 		respondWith(withBadRequest()
 			.contentType(MediaType.APPLICATION_JSON)
 			.body("{\"code\":\"%s\",\"message\":\"Impossible route\"}".formatted(code)));
 
-		assertThat(provider.findRoute(WROCLAW, BERLIN)).isEmpty();
+		assertThatThrownBy(() -> provider.findRoute(WROCLAW, BERLIN)).isInstanceOf(NoRoadRouteException.class);
+	}
+
+	@Test
+	void shouldRejectWhenSuccessfulAnswerSaysThereIsNoRoute() {
+		respondWith(withSuccess("{\"code\":\"NoRoute\"}", MediaType.APPLICATION_JSON));
+
+		assertThatThrownBy(() -> provider.findRoute(WROCLAW, BERLIN)).isInstanceOf(NoRoadRouteException.class);
 	}
 
 	@Test
@@ -215,7 +224,6 @@ class OsrmCarRouteProviderTest {
 	@ValueSource(strings = {
 			"",
 			"{broken",
-			"{\"code\":\"NoRoute\"}",
 			"{\"code\":\"Ok\"}",
 			"{\"code\":\"Ok\",\"routes\":[]}",
 			"{\"code\":\"Ok\",\"routes\":[{\"distance\":1.0}]}",
